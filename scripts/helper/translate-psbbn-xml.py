@@ -7,6 +7,7 @@ Usage:
 
   --apply     Write translated strings into translations/PSBBN_Ukrainian/
   --rebuild   Run build-language-pak.sh after applying
+  --include-japanese  Also translate Japanese UI (feega/edclient, guide LINE blocks)
 
 Reads/writes cache: scripts/helper/ukrainian-psbbn-glossary.json
 """
@@ -114,20 +115,24 @@ PLACEHOLDER_RE = re.compile(
 )
 
 
-def should_translate(text: str) -> bool:
+def should_translate(text: str, *, include_japanese: bool = False) -> bool:
     if not text or not text.strip():
         return False
     if text.startswith("#"):
         return False
     if URL_RE.search(text):
         return False
+    if CY_RE.search(text) and not LATIN_RE.search(text) and not JP_RE.search(text):
+        return False
     if JP_RE.search(text):
-        return False
-    if CY_RE.search(text) and not LATIN_RE.search(text):
-        return False
+        return include_japanese
     if not LATIN_RE.search(text):
         return False
     return True
+
+
+def source_lang(text: str) -> str:
+    return "ja" if JP_RE.search(text) else "en"
 
 
 def protect_placeholders(text: str) -> tuple[str, list[str]]:
@@ -219,32 +224,45 @@ def translate_batch(texts: list[str], glossary: dict[str, str], sleep: float) ->
         print("  nothing pending", flush=True)
         return
     started = time.monotonic()
-    for i in range(0, total, batch_size):
-        batch = todo[i : i + batch_size]
-        protected_batches: list[tuple[str, list[str]]] = [
-            protect_placeholders(t) for t in batch
-        ]
-        try:
-            translated = google_translate_batch([p[0] for p in protected_batches])
-        except Exception as exc:  # noqa: BLE001
-            print(f"[!] batch translate failed at {i}: {exc}", file=sys.stderr, flush=True)
-            translated = batch
-        for src, dst, (_, tokens) in zip(batch, translated, protected_batches):
-            glossary[src] = restore_placeholders(dst, tokens)
-        save_glossary(glossary)
-        done = min(i + batch_size, total)
-        elapsed = time.monotonic() - started
-        rate = done / elapsed if elapsed > 0 else 0
-        remaining = total - done
-        eta_s = int(remaining / rate) if rate > 0 else 0
-        eta_m, eta_s = divmod(eta_s, 60)
-        print(
-            f"  [{done}/{total}] {100 * done / total:.1f}%"
-            f" | elapsed {int(elapsed // 60)}m{int(elapsed % 60):02d}s"
-            f" | ETA ~{eta_m}m{eta_s:02d}s",
-            flush=True,
-        )
-        time.sleep(sleep)
+    done = 0
+    by_lang: dict[str, list[str]] = {}
+    for text in todo:
+        by_lang.setdefault(source_lang(text), []).append(text)
+    for lang, lang_todo in sorted(by_lang.items()):
+        if len(by_lang) > 1:
+            print(f"  {lang}: {len(lang_todo)} strings", flush=True)
+        for i in range(0, len(lang_todo), batch_size):
+            batch = lang_todo[i : i + batch_size]
+            protected_batches: list[tuple[str, list[str]]] = [
+                protect_placeholders(t) for t in batch
+            ]
+            try:
+                translated = google_translate_batch(
+                    [p[0] for p in protected_batches], src=lang, dest="uk"
+                )
+            except Exception as exc:  # noqa: BLE001
+                print(
+                    f"[!] batch translate failed ({lang}) at {i}: {exc}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                translated = batch
+            for src, dst, (_, tokens) in zip(batch, translated, protected_batches):
+                glossary[src] = restore_placeholders(dst, tokens)
+            save_glossary(glossary)
+            done += len(batch)
+            elapsed = time.monotonic() - started
+            rate = done / elapsed if elapsed > 0 else 0
+            remaining = total - done
+            eta_s = int(remaining / rate) if rate > 0 else 0
+            eta_m, eta_s = divmod(eta_s, 60)
+            print(
+                f"  [{done}/{total}] {100 * done / total:.1f}%"
+                f" | elapsed {int(elapsed // 60)}m{int(elapsed % 60):02d}s"
+                f" | ETA ~{eta_m}m{eta_s:02d}s",
+                flush=True,
+            )
+            time.sleep(sleep)
 
 
 def translate_string(text: str, glossary: dict[str, str]) -> str:
@@ -261,21 +279,21 @@ def translate_string(text: str, glossary: dict[str, str]) -> str:
     return result
 
 
-def collect_strings() -> set[str]:
+def collect_strings(*, include_japanese: bool = False) -> set[str]:
     found: set[str] = set()
     for path in BN_ROOT.rglob("*.xml"):
         content = path.read_text(encoding="utf-8", errors="replace")
         for pat in ATTR_PATTERNS:
             for m in pat.finditer(content):
-                if should_translate(m.group(2)):
+                if should_translate(m.group(2), include_japanese=include_japanese):
                     found.add(m.group(2))
         for m in LINE_PATTERN.finditer(content):
-            if should_translate(m.group(2)):
+            if should_translate(m.group(2), include_japanese=include_japanese):
                 found.add(m.group(2))
     return found
 
 
-def apply_translations(glossary: dict[str, str]) -> int:
+def apply_translations(glossary: dict[str, str], *, include_japanese: bool = False) -> int:
     changed_files = 0
     for path in sorted(BN_ROOT.rglob("*.xml")):
         original = path.read_text(encoding="utf-8", errors="replace")
@@ -283,7 +301,7 @@ def apply_translations(glossary: dict[str, str]) -> int:
 
         def attr_repl(match: re.Match[str]) -> str:
             prefix, value, suffix = match.group(1), match.group(2), match.group(3)
-            if not should_translate(value):
+            if not should_translate(value, include_japanese=include_japanese):
                 return match.group(0)
             return prefix + glossary.get(value, value) + suffix
 
@@ -292,7 +310,7 @@ def apply_translations(glossary: dict[str, str]) -> int:
 
         def line_repl(match: re.Match[str]) -> str:
             open_tag, value, close_tag = match.group(1), match.group(2), match.group(3)
-            if not should_translate(value):
+            if not should_translate(value, include_japanese=include_japanese):
                 return match.group(0)
             return open_tag + glossary.get(value, value) + close_tag
 
@@ -315,10 +333,19 @@ def main() -> int:
     parser.add_argument("--rebuild", action="store_true", help="Rebuild language pack tarball")
     parser.add_argument("--sleep", type=float, default=0.05, help="Delay between API batches")
     parser.add_argument("--limit", type=int, default=0, help="Max pending strings to translate (0=all)")
+    parser.add_argument(
+        "--include-japanese",
+        action="store_true",
+        help="Also translate Japanese strings (feega/edclient, guide LINE blocks)",
+    )
     args = parser.parse_args()
 
     glossary = load_glossary()
-    pending = sorted(s for s in collect_strings() if s not in glossary)
+    pending = sorted(
+        s
+        for s in collect_strings(include_japanese=args.include_japanese)
+        if s not in glossary
+    )
     print(f"Glossary: {len(glossary)} entries; pending: {len(pending)}", flush=True)
 
     if not args.apply_only:
@@ -335,12 +362,13 @@ def main() -> int:
         print(f"Glossary saved: {GLOSSARY_PATH} ({len(glossary)} entries)", flush=True)
 
     if args.apply or args.apply_only:
-        n = apply_translations(glossary)
+        n = apply_translations(glossary, include_japanese=args.include_japanese)
         print(f"Updated {n} XML files under {BN_ROOT}")
 
     if args.rebuild:
+        pack_version = "1.1.0" if args.include_japanese else "1.0.0"
         subprocess.run(
-            [str(ROOT / "scripts/helper/build-language-pak.sh"), "1.0.0"],
+            [str(ROOT / "scripts/helper/build-language-pak.sh"), pack_version],
             cwd=ROOT,
             check=True,
         )

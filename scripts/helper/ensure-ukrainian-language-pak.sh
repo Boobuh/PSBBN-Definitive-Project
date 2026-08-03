@@ -6,13 +6,13 @@
 # Usage: ./scripts/helper/ensure-ukrainian-language-pak.sh
 #
 # Environment:
-#   PSBBN_UKR_LANG_PACK_VERSION  Pack semver (default: 1.0.0)
+#   PSBBN_UKR_LANG_PACK_VERSION  Pack semver (default: 1.1.0)
 #   PSBBN_UKR_FORCE_REBUILD      Set to 1 to rebuild even when assets exist
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-VERSION="${PSBBN_UKR_LANG_PACK_VERSION:-1.0.0}"
+VERSION="${PSBBN_UKR_LANG_PACK_VERSION:-1.1.0}"
 ASSETS_DIR="${ROOT}/scripts/assets"
 WORKSPACE="${ROOT}/translations/PSBBN_Ukrainian"
 REFERENCE="${ROOT}/translations/reference/__linux.4/bn"
