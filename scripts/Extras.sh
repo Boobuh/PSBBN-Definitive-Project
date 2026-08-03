@@ -1313,6 +1313,12 @@ option_three() {
 
     echo "Language selected: $LANG_DISPLAY" >> "${LOG_FILE}"
 
+    if [[ "$lang" == "ukr" ]]; then
+        "${HELPER_DIR}/ensure-ukrainian-language-pak.sh" >> "${LOG_FILE}" 2>&1 || {
+            echo "[!] Warning: Could not build Ukrainian language pack locally." >> "${LOG_FILE}"
+        }
+    fi
+
     LANGUAGE_SPLASH
 
     cp "${ASSETS_DIR}/OPL/LNG"/* "${OPL}/LNG" >> "${LOG_FILE}" 2>&1

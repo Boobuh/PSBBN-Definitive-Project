@@ -137,6 +137,12 @@ case "$SYS_LANG" in
         ;;
 esac
 
+if [[ "$LANG_FILE" == "ukr" ]]; then
+    "${HELPER_DIR}/ensure-ukrainian-language-pak.sh" >> "${LOG_FILE}" 2>&1 || {
+        echo "[!] Warning: Could not build Ukrainian language pack locally." >> "${LOG_FILE}"
+    }
+fi
+
 declare -A UI_TEXT
 
 if [[ -f "${LANG_DIR}/$LANG_FILE.txt" ]]; then
@@ -616,6 +622,7 @@ get_latest_file() {
     local prefix="$1"        # e.g., "psbbn-eng" or "psbbn-definitive-patch"
     local display="$2"       # e.g., "English language pack"
     local remote_list remote_versions remote_version
+    local local_file local_version
 
     # Reset globals
     LATEST_FILE=""
@@ -631,7 +638,33 @@ get_latest_file() {
             sort -V)
         remote_version=$(echo "$remote_versions" | tail -n1)
         echo "Found $display version $remote_version" >> "${LOG_FILE}"
+    else
+        echo "Could not find the latest version of the $display." >> "${LOG_FILE}"
+    fi
 
+    local_file=$(ls "${ASSETS_DIR}/${prefix}"*.tar.gz 2>/dev/null | sort -V | tail -n1)
+    if [[ -n "$local_file" ]]; then
+        local_version=$(basename "$local_file" | sed -E 's/.*-v([0-9.]+)\.tar\.gz/\1/')
+    fi
+
+    if [[ -n "$local_file" ]]; then
+        if [[ -z "$remote_version" ]] || \
+           [[ "$(printf '%s\n' "$remote_version" "$local_version" | sort -V | tail -n1)" == "$local_version" ]]; then
+            LATEST_FILE=$(basename "$local_file")
+            echo "Newer local file found: ${LATEST_FILE}" >> "${LOG_FILE}"
+
+            if [[ "$prefix" == "psbbn-definitive-patch" ]]; then
+                LATEST_VERSION="$local_version"
+            elif [[ "$prefix" == "language-pak-$lang" ]]; then
+                LATEST_LANG="$local_version"
+            elif [[ "$prefix" == "channels-$lang" ]]; then
+                LATEST_CHAN="$local_version"
+            fi
+            return 0
+        fi
+    fi
+
+    if [[ -n "$remote_version" ]]; then
         LATEST_FILE="${prefix}-v${remote_version}.tar.gz"
 
         if [[ "$prefix" == "psbbn-definitive-patch" ]]; then
@@ -641,9 +674,10 @@ get_latest_file() {
         elif [[ "$prefix" == "channels-$lang" ]]; then
             LATEST_CHAN="$remote_version"
         fi
-    else
-        echo "Could not find the latest version of the $display." >> "${LOG_FILE}"
+        return 0
     fi
+
+    echo "[X] Error: Failed to find ${display}." >> "${LOG_FILE}"
 }
 
 UNMOUNT_ALL() {

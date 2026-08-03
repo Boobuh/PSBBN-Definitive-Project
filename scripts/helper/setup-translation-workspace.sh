@@ -55,7 +55,11 @@ fi
 
 echo "==> Extracting reference partitions..."
 rm -rf "${WORKSPACE}/reference/__linux.1" "${WORKSPACE}/reference/__linux.4" "${WORKSPACE}/reference/__linux.5"
-tar xzf "${REFERENCE_TAR}" -C "${WORKSPACE}/reference" __linux.1 __linux.4 __linux.5
+tar xzf "${REFERENCE_TAR}" -C "${WORKSPACE}/reference"
+
+UKR_VERSION="${PSBBN_UKR_LANG_PACK_VERSION:-1.0.0}"
+echo "==> Building language-pak-ukr-v${UKR_VERSION}.tar.gz..."
+"${ROOT}/scripts/helper/build-language-pak.sh" "${UKR_VERSION}"
 
 cat <<EOF
 
@@ -67,13 +71,15 @@ Workspace ready:
   Reference English partitions:
     ${WORKSPACE}/reference/
 
-  Build output goes to:
-    ${WORKSPACE}/output/
+  Built pack (auto-copied for installers):
+    ${WORKSPACE}/output/language-pak-ukr-v${UKR_VERSION}.tar.gz
+    ${ROOT}/scripts/assets/language-pak-ukr-v${UKR_VERSION}.tar.gz
 
 Next steps:
   1. Read docs/ukrainian-language-pack.md
   2. Translate XML/PNG/TM2 files under opt0/bn/
-  3. Run: ./scripts/helper/build-language-pak.sh 1.0.0
+  3. Re-run: ./scripts/helper/build-language-pak.sh ${UKR_VERSION}
+     or:     ./scripts/helper/ensure-ukrainian-language-pak.sh
   4. Install or update PSBBN with Ukrainian selected
 
 EOF

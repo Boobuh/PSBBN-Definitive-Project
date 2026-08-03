@@ -957,6 +957,12 @@ if [ "$MODE" = "install" ]; then
             ;;
     esac
 
+    if [[ "$lang" == "ukr" ]]; then
+        "${HELPER_DIR}/ensure-ukrainian-language-pak.sh" >> "${LOG_FILE}" 2>&1 || {
+            echo "[!] Warning: Could not build Ukrainian language pack locally." >> "${LOG_FILE}"
+        }
+    fi
+
     echo "Language set to: $lang" >> "${LOG_FILE}"
 else
 
@@ -1029,6 +1035,12 @@ else
                 LANG_DISPLAY="${UI_TEXT[CHANGE_LANGUAGE_2]}"
                 ;;
         esac
+
+        if [[ "$lang" == "ukr" ]]; then
+            "${HELPER_DIR}/ensure-ukrainian-language-pak.sh" >> "${LOG_FILE}" 2>&1 || {
+                echo "[!] Warning: Could not build Ukrainian language pack locally." >> "${LOG_FILE}"
+            }
+        fi
 
         LANG_VER=$(awk -F' *= *' '$1=="LANG_VER"{print $2}' "${OPL}/version.txt")
         CHAN_VER=$(awk -F' *= *' '$1=="CHAN_VER"{print $2}' "${OPL}/version.txt")
@@ -1461,6 +1473,19 @@ if [ "$LANG_UPDATE" != "no" ]; then
     fi
 fi
 
+apply_launcher_language_settings() {
+    local enter="${ENTER:-}"
+    if [[ -z "$enter" ]]; then
+        if [[ "$lang" == "jpn" ]]; then
+            enter="O"
+        else
+            enter="X"
+        fi
+    fi
+    OPL="${OPL}" ASSETS_DIR="${ASSETS_DIR}" LOG_FILE="${LOG_FILE}" \
+        "${HELPER_DIR}/apply-launcher-language.sh" "$lang" "$enter" >> "${LOG_FILE}" 2>&1
+}
+
 if [ "$CHAN_UPDATE" == "yes" ]; then
     echo "Installing Game Channels..." >> "${LOG_FILE}"
     sudo tar zxpf "${CHANNELS}" -C "${STORAGE_DIR}/" >> "${LOG_FILE}" 2>&1 || {
@@ -1877,6 +1902,12 @@ cat << EOF > "${OPL}/autorun.inf"
 icon=autorun.ico
 label=OPL
 EOF
+
+if [[ "$OS" == "PSBBN" && ( "$MODE" == "install" || "$LANG_UPDATE" != "no" ) ]]; then
+    apply_launcher_language_settings || {
+        echo "[!] Warning: Failed to apply launcher language settings for $lang." >> "${LOG_FILE}"
+    }
+fi
 
 UNMOUNT_OPL
 
