@@ -1,0 +1,18 @@
+#!/usr/bin/fontforge
+# Merge Cyrillic glyphs from a donor TTF into a PSBBN font.
+# Usage: fontforge -script merge-ukrainian-glyphs.pe base.ttf donor.ttf output.pst
+
+Open($1)
+SelectWorthOutputting()
+UnlinkReference()
+
+Open($2)
+# Cyrillic + Ukrainian extended letters (U+0400–U+04FF)
+Select(0u0400, 0u04ff)
+Copy()
+
+Open($1)
+Select(0u0400, 0u04ff)
+Paste()
+
+Generate($3)

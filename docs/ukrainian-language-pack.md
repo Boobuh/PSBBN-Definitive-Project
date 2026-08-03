@@ -1,0 +1,189 @@
+# Ukrainian PSBBN Language Pack — Build & Host Guide
+
+This fork adds full Ukrainian support to the **PSBBN Definitive Project installers**. The on-console PSBBN UI still needs a **`language-pak-ukr`** archive — the same kind of package used for English, French, German, and other languages.
+
+## Overview
+
+| Layer | What it is | Status in this fork |
+|-------|------------|---------------------|
+| Installer UI | `scripts/assets/lang/ukr.txt`, Windows launcher strings | Done |
+| OPL / POPStarter / Extras | Localized launcher assets | Done |
+| **PSBBN console UI** | `language-pak-ukr-vX.Y.Z.tar.gz` | **You build this** |
+
+Installers look for:
+
+```
+https://archive.org/download/psbbn-definitive-patch-v4.1/language-pak-ukr-vX.Y.Z.tar.gz
+```
+
+Until that file exists on Archive.org, place a copy in:
+
+```
+scripts/assets/language-pak-ukr-vX.Y.Z.tar.gz
+```
+
+The installer prefers a **local** tarball when it is equal to or newer than the remote version.
+
+---
+
+## Important: Ukrainian Cyrillic needs custom fonts
+
+PSBBN `_SCE` fonts include basic Cyrillic (`U+0410–U+044F`) but **not** all Ukrainian letters (`Є`, `І`, `Ї`, `Ґ`). Those render as blank boxes unless you merge a donor font.
+
+### Automated font build (recommended)
+
+```bash
+# Requires FontForge
+sudo apt install fontforge    # Debian/Ubuntu
+
+./scripts/helper/prepare-ukrainian-fonts.sh
+```
+
+This script:
+
+1. Downloads [decrypted PSBBN fonts](https://github.com/user-attachments/files/26038234/decryptedFonts.tar.gz) from upstream issue #299
+2. Downloads [Noto Sans](https://fonts.google.com/noto/specimen/Noto+Sans) (OFL license) as the Cyrillic donor
+3. Merges `U+0400–U+04FF` into every PSBBN font using `scripts/helper/fonts/merge-ukrainian-glyphs.pe`
+4. Writes `.PST` files to `translations/PSBBN_Ukrainian/opt0/bn/fonts/`
+
+Modern PSBBN accepts **unencrypted TTF data** with a `.PST` extension — no re-encryption needed.
+
+### Manual workflow (FontForge GUI)
+
+See [BeLANzO666’s font merge video](https://youtu.be/VuQ_pJyxTQA) and [NotALuckyPey’s font research](https://github.com/CosmicScale/PSBBN-Definitive-English-Patch/issues/299#issuecomment-4070953125):
+
+1. Decrypt original fonts with `scripts/helper/fonts/PSTDecrypt.c` if needed
+2. Open an `_SCE.TTF` file in FontForge
+3. Merge missing Ukrainian codepoints from Noto Sans
+4. Export as `{NAME}.PST` into `opt0/bn/fonts/`
+
+### Font files PSBBN uses
+
+| Pattern | Role |
+|---------|------|
+| `*_SCE.PST` | Main menu fonts (required) |
+| `*_SE1.PST`, `*_SE2.PST` | Secondary screens, extended Latin symbols |
+
+Install path on the console: `__linux.4/bn/fonts/` (packaged automatically by `build-language-pak.sh`).
+
+---
+
+## Quick start
+
+### 1. Create the workspace
+
+```bash
+# Installs FontForge if needed: sudo apt install fontforge
+./scripts/helper/setup-translation-workspace.sh
+```
+
+This also attempts `./scripts/helper/prepare-ukrainian-fonts.sh` for Cyrillic `.PST` files.
+
+This downloads:
+
+- [PSBBN-translation-pack-v3.5.zip](https://github.com/user-attachments/files/26068990/PSBBN-translation-pack-v3.5.zip) — upstream translation sources
+- `language-pak-eng-v1.1.0.tar.gz` — reference partition layout
+
+And creates:
+
+```
+translations/
+  PSBBN_Ukrainian/     ← edit opt0/bn/ here (copy of PSBBN_English)
+  reference/           ← __linux.1, __linux.4, __linux.5 from English pack
+  output/              ← built tarballs
+```
+
+### 2. Translate
+
+Work inside `translations/PSBBN_Ukrainian/opt0/bn/`.
+
+| Type | Location | Notes |
+|------|----------|-------|
+| XML UI strings | `script/**/*.xml` | Edit text in `label=`, `value=`, `< LINE >` blocks. Keep lines short — PSBBN shrinks long text. |
+| Guide | `script/guide/` | Many scene XML files + PNG screenshots |
+| Textures | `data/tex/`, `script/**/texture/` | `.tm2` via [TM2Toolkit](https://github.com/CosmicScale/TM2Toolkit) |
+| Binaries | `bn`, `modules/player.so` | Hex-edit hardcoded strings (see upstream README) |
+| Keyboard help | `data/skb/tex/help/` | Use `swkb` templates from translation pack |
+
+**Encoding:** save XML as **UTF-8**. Test every file on real hardware — invalid XML will not load.
+
+**On-console test (while translating):** package a USB `bnupdate.tar.gz` using the upstream guide, telnet to the PS2, run `bnupdate`, then refresh the UI from the Navigator top menu. See [issue #299](https://github.com/CosmicScale/PSBBN-Definitive-English-Patch/issues/299) and [onboarding #603](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/603).
+
+### 3. Build the language pack
+
+```bash
+./scripts/helper/build-language-pak.sh 1.0.0
+```
+
+This produces:
+
+```
+translations/output/language-pak-ukr-v1.0.0.tar.gz
+scripts/assets/language-pak-ukr-v1.0.0.tar.gz   ← auto-copied for local installs
+```
+
+**Archive layout** (matches official language packs):
+
+```
+__linux.1/          locale / X11 (from reference unless you translate)
+__linux.4/bn/       main PSBBN UI (from your opt0/bn translation)
+__linux.5/          netfront prefs (from reference unless you translate)
+```
+
+The build script maps `opt0/bn/` → `__linux.4/bn/` automatically.
+
+### 4. Test with this fork
+
+1. Set system locale to Ukrainian (`uk_UA.UTF-8`) or pick **Ukrainian** in **Extras → Change Language**.
+2. Run **Install PSBBN** or **Update PS2 System Software**.
+3. Confirm the installer downloads or skips remote fetch and installs your local tarball.
+
+---
+
+## Version numbering
+
+Use semver in the filename:
+
+```
+language-pak-ukr-vMAJOR.MINOR.PATCH.tar.gz
+```
+
+Bump **PATCH** for string fixes, **MINOR** for new channels/screens, **MAJOR** for PSBBN Definitive Patch baseline changes.
+
+Keep roughly aligned with other packs on Archive.org (e.g. `language-pak-eng-v1.1.0`).
+
+---
+
+## Hosting on Archive.org
+
+Official releases live in the [psbbn-definitive-patch-v4.1](https://archive.org/download/psbbn-definitive-patch-v4.1) item.
+
+To publish `language-pak-ukr`:
+
+1. Finish translation + font work and test on hardware.
+2. Coordinate with [CosmicScale](https://github.com/CosmicScale) via a GitHub issue (see how [Hungarian #524](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/524) or [Russian #627](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/627) were handled).
+3. Attach `language-pak-ukr-vX.Y.Z.tar.gz` — upstream typically uploads it to Archive.org for you.
+
+**Self-hosting (fork only):** change `URL` in `PSBBN-Definitive-Patch.sh`, `PSBBN-Installer.sh`, and `Extras.sh` to your mirror, or rely on `scripts/assets/` for personal/testing use.
+
+---
+
+## Checklist before release
+
+- [ ] Custom Cyrillic fonts installed and verified on PS2
+- [ ] All primary channels translated (Game Collection, Music, Photo, Movie, Internet)
+- [ ] Guide + troubleshooting scenes checked for text overflow
+- [ ] `sysconf.xml` screen-size strings tested (`Повний екран` for full-screen mode)
+- [ ] POPStarter / OPL Ukrainian assets present in this repo
+- [ ] `language-pak-ukr-vX.Y.Z.tar.gz` installs cleanly via installer **and** Extras language change
+- [ ] Version recorded in `OPL/version.txt` as `LANG = ukr` after install
+
+---
+
+## Useful upstream links
+
+- [Translation Pack + README (issue #299)](https://github.com/CosmicScale/PSBBN-Definitive-English-Patch/issues/299)
+- [bnupdate.tar.gz creation (#509)](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/509)
+- [Network-based translation testing (#515)](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/515)
+- [Translation onboarding (#603)](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/603)
+- [Multilingual coordination thread (#299)](https://github.com/CosmicScale/PSBBN-Definitive-English-Patch/issues/299)
