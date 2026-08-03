@@ -126,6 +126,9 @@ case "$SYS_LANG" in
     pt*|po*)
         LANG_FILE="por"
         ;;
+    uk*)
+        LANG_FILE="ukr"
+        ;;
     #hu*)
     #    LANG_FILE="hun"
     #   ;;
@@ -897,7 +900,7 @@ else
 
     lang=$(awk -F' *= *' '$1=="LANG"{print $2}' "${OPL}/version.txt")
 
-    if [[ "$lang" != "jpn" && "$lang" != "ger" && "$lang" != "ita" && "$lang" != "por" && "$lang" != "spa" && "$lang" != "fre" && "$lang" != "hun" ]]; then
+    if [[ "$lang" != "jpn" && "$lang" != "ger" && "$lang" != "ita" && "$lang" != "por" && "$lang" != "spa" && "$lang" != "fre" && "$lang" != "hun" && "$lang" != "ukr" ]]; then
         lang="eng"
     fi
 

@@ -24,6 +24,7 @@ CHANGE_LANGUAGE_14=Javasolt újra futtatni a Játéktelepítőt és kiválasztan
 CHANGE_LANGUAGE_15=Ez frissíti a játékcímeket és a PlayStation játékok kézikönyveit a kiválasztott nyelvre.
 CHANGE_LANGUAGE_16=Ha korábban felcserélted az X és O gombokat, ezt újra meg kell tenned az Extrák menüben.
 CHANGE_LANGUAGE_17=Ez frissíti a játékcímeket a kiválasztott nyelvre.
+CHANGE_LANGUAGE_18=Ukrán
 CHANGELOG=Változásnapló
 CHOICE=Válassz egy lehetőséget
 CHOOSE_DRIVE_1=Válaszd ki a PS2 merevlemezedet a fenti listából (pl. /dev/sdx):

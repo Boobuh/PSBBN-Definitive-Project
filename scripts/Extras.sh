@@ -1200,6 +1200,7 @@ option_three() {
             CHANGE_LANGUAGE_7
             CHANGE_LANGUAGE_8
             CHANGE_LANGUAGE_9
+            CHANGE_LANGUAGE_18
         )
         center_menu
         printf "%*s%s\n\n" "$((padding - 3))" "" "${UI_TEXT[CHANGE_LANGUAGE_1]}"
@@ -1211,6 +1212,7 @@ option_three() {
         printf "%*s%s\n\n" "$padding" "6) " "${UI_TEXT[CHANGE_LANGUAGE_7]}"
         printf "%*s%s\n\n" "$padding" "7) " "${UI_TEXT[CHANGE_LANGUAGE_8]}"
         printf "%*s%s\n\n" "$padding" "8) " "${UI_TEXT[CHANGE_LANGUAGE_9]}"
+        printf "%*s%s\n\n" "$padding" "9) " "${UI_TEXT[CHANGE_LANGUAGE_18]}"
         printf "%*s%s\n\n" "$padding" "b) " "${UI_TEXT[MENU_BACK]}"
         printf "%*s%s " "$((padding - 3))" "" "${UI_TEXT[MENU_PROMPT]}"
         read -rp "" choice
@@ -1286,6 +1288,15 @@ option_three() {
                 WLE_LANG="spanish"
                 PLOAD_LANG="ES"
                 LANG_DISPLAY="${UI_TEXT[CHANGE_LANGUAGE_9]}"
+                break
+                ;;
+            9)
+                lang="ukr"
+                OPL_LANG="Ukrainian"
+                R3CONFIG_LANG="en"
+                WLE_LANG="ukrainian"
+                PLOAD_LANG="UK"
+                LANG_DISPLAY="${UI_TEXT[CHANGE_LANGUAGE_18]}"
                 break
                 ;;
             b|B)
@@ -1514,6 +1525,7 @@ option_three() {
                 dut) SIZE_NAME="Volledig" ;;
                 por) SIZE_NAME="Completo" ;;
                 hun) SIZE_NAME="Teljes" ;;
+                ukr) SIZE_NAME="Повний екран" ;;
             esac
         elif [[ "$SCREEN" == "16:9" ]]; then
             SIZE_NAME="16:9"
@@ -1636,6 +1648,7 @@ option_four() {
                     dut) SIZE_NAME="Volledig" ;;
                     por) SIZE_NAME="Completo" ;;
                     hun) SIZE_NAME="Teljes" ;;
+                    ukr) SIZE_NAME="Повний екран" ;;
                 esac
                 break
                 ;;

@@ -24,6 +24,7 @@ CHANGE_LANGUAGE_14=It is recommended to rerun the Game Installer and choose "Add
 CHANGE_LANGUAGE_15=This will update the game titles and PlayStation game manuals to your selected language.
 CHANGE_LANGUAGE_16=If you had previously swapped the X and O buttons, you'll need to do it again in the Extras menu.
 CHANGE_LANGUAGE_17=This will update the game titles to your selected language.
+CHANGE_LANGUAGE_18=Ukrainian
 CHANGELOG=Changelog
 CHOICE=Select an option
 CHOOSE_DRIVE_1=Choose your PS2 HDD from the list above (e.g., /dev/sdx):

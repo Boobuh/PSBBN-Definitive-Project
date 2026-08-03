@@ -3577,6 +3577,12 @@ case "$lang" in
         WLE_LANG="hungarian"
         PLOAD_LANG="HU"
        ;;
+    ukr)
+        OPL_LANG="Ukrainian"
+        R3CONFIG_LANG="en"
+        WLE_LANG="ukrainian"
+        PLOAD_LANG="UK"
+        ;;
     *)
         OPL_LANG="English (internal)"
         R3CONFIG_LANG="en"

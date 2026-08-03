@@ -24,6 +24,7 @@ CHANGE_LANGUAGE_14=Es wird empfohlen, den Game Installer neu zu starten und „W
 CHANGE_LANGUAGE_15=Dadurch werden die Spieletitel und PlayStation-Spielhandbücher auf die gewählte Sprache aktualisiert.
 CHANGE_LANGUAGE_16=Falls du zuvor die X- und O-Tasten vertauscht hast, musst du dies erneut im Extras-Menü durchführen.
 CHANGE_LANGUAGE_17=Dadurch werden die Spieletitel auf die gewählte Sprache aktualisiert.
+CHANGE_LANGUAGE_18=Ukrainisch
 CHANGELOG=Änderungsprotokoll
 CHOICE=Option auswählen
 CHOOSE_DRIVE_1=Wähle deine PS2-Festplatte aus der obigen Liste (z. B. /dev/sdx):

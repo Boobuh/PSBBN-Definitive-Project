@@ -24,6 +24,7 @@ CHANGE_LANGUAGE_14=ゲームインストーラーを再実行し、「追加の�
 CHANGE_LANGUAGE_15=ゲームタイトルと PlayStation ゲームマニュアルが選択した言語に更新されます。
 CHANGE_LANGUAGE_16=以前に × ボタンと ○ ボタンを入れ替えていた場合は、追加オプションメニューで再度設定する必要があります。
 CHANGE_LANGUAGE_17=ゲームタイトルが選択した言語に更新されます。
+CHANGE_LANGUAGE_18=ウクライナ語
 CHANGELOG=変更履歴
 CHOICE=オプションを選択
 CHOOSE_DRIVE_1=上の一覧から PS2 HDD を選択してください（例: /dev/sdx）:

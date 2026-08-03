@@ -539,6 +539,9 @@ case "$LANG_FILE" in
     hun)
         lang="hun"
         ;;
+    ukr)
+        lang="ukr"
+        ;;
     *)
         echo
         echo "Unsupported language. Defaulting to English." >> "${LOG_FILE}"

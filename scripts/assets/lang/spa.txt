@@ -24,6 +24,7 @@ CHANGE_LANGUAGE_14=Se recomienda volver a ejecutar el Instalador de Juegos y sel
 CHANGE_LANGUAGE_15=Esto actualizará los títulos de los juegos y los manuales de juegos de PlayStation al idioma seleccionado.
 CHANGE_LANGUAGE_16=Si anteriormente intercambiaste los botones X y O, tendrás que hacerlo de nuevo en el menú Extras.
 CHANGE_LANGUAGE_17=Esto actualizará los títulos de los juegos al idioma seleccionado.
+CHANGE_LANGUAGE_18=Ucraniano
 CHANGELOG=Registro de cambios
 CHOICE=Selecciona una opción
 CHOOSE_DRIVE_1=Elige tu disco duro de PS2 de la lista anterior (por ejemplo, /dev/sdx):
