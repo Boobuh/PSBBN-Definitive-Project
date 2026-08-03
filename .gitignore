@@ -21,6 +21,7 @@ scripts/assets/dep/
 logs/
 *.log
 *.gz
+!scripts/assets/language-pak-ukr*.tar.gz
 *.zip
 *.st
 *.iso
@@ -35,6 +36,7 @@ logs/
 *.bin
 *.BIN
 *.json
+!scripts/helper/ukrainian-psbbn-glossary.json
 *.mp3
 *.m4a
 *.flac

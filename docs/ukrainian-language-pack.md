@@ -8,7 +8,7 @@ This fork adds full Ukrainian support to the **PSBBN Definitive Project installe
 |-------|------------|---------------------|
 | Installer UI | `scripts/assets/lang/ukr.txt`, Windows launcher strings | Done |
 | OPL / POPStarter / Extras | Localized launcher assets | Done |
-| **PSBBN console UI** | `language-pak-ukr-vX.Y.Z.tar.gz` | **You build this** |
+| **PSBBN console UI** | `language-pak-ukr-vX.Y.Z.tar.gz` | **Auto-built and installed** |
 
 Installers look for:
 
@@ -16,7 +16,7 @@ Installers look for:
 https://archive.org/download/psbbn-definitive-patch-v4.1/language-pak-ukr-vX.Y.Z.tar.gz
 ```
 
-Until that file exists on Archive.org, place a copy in:
+This fork **builds the pack automatically** when you run the patch toolkit with Ukrainian locale, install PSBBN in Ukrainian, or change language to Ukrainian in Extras. The tarball is copied to:
 
 ```
 scripts/assets/language-pak-ukr-vX.Y.Z.tar.gz
@@ -70,14 +70,25 @@ Install path on the console: `__linux.4/bn/fonts/` (packaged automatically by `b
 
 ## Quick start
 
-### 1. Create the workspace
+### Automatic (installers)
+
+When you launch the patch toolkit with a Ukrainian locale (`uk_UA`, etc.), install PSBBN in Ukrainian, or pick **Ukrainian** in Extras → Change Language, the toolkit automatically:
+
+1. Builds `language-pak-ukr` locally (via `ensure-ukrainian-language-pak.sh`) if needed
+2. Installs the pack to `__linux.1`, `__linux.4`, and `__linux.5` on the drive — same path as French/German/etc.
+3. Sets `LANG = ukr` and `LANG_VER` in `OPL/version.txt`
+4. Applies OPL / wLaunchELF / POPSLoader Ukrainian settings (via `apply-launcher-language.sh`)
+
+No manual Extras step is required after a fresh Ukrainian install.
+
+### Manual workspace setup
 
 ```bash
 # Installs FontForge if needed: sudo apt install fontforge
 ./scripts/helper/setup-translation-workspace.sh
 ```
 
-This also attempts `./scripts/helper/prepare-ukrainian-fonts.sh` for Cyrillic `.PST` files.
+This also runs font prep and builds the language pack tarball.
 
 This downloads:
 
