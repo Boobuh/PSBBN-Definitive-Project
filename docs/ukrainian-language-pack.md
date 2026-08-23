@@ -118,7 +118,20 @@ Work inside `translations/PSBBN_Ukrainian/opt0/bn/`.
 
 **Encoding:** save XML as **UTF-8**. Test every file on real hardware — invalid XML will not load.
 
-**On-console test (while translating):** package a USB `bnupdate.tar.gz` using the upstream guide, telnet to the PS2, run `bnupdate`, then refresh the UI from the Navigator top menu. See [issue #299](https://github.com/CosmicScale/PSBBN-Definitive-English-Patch/issues/299) and [onboarding #603](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/603).
+**On-console test (while translating)** — CosmicScale guide on [#299](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/299):
+
+1. Build a PS2-compatible archive (this fork): `./scripts/helper/build-bnupdate.sh`  
+   → `translations/output/bnupdate-ukr-vX.Y.Z.tar.gz`  
+   Uses `tar --format=ustar … opt0` (same layout as [#509](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/509); prefer **ustar** over the issue-body `v7` example).
+2. Copy to a **FAT32** USB as **`bnupdate.tar.gz`** (root of the drive).
+3. On the PS2: Ethernet + telnet as `root` / `password`, plug in USB, run **`bnupdate`**.  
+   (No network? Boot PS2 Linux with Circle, same command — see #299.)
+4. In PSBBN: **SELECT** → **Top Menu** to refresh the UI and load the new strings.
+5. Do **not** treat GitHub-hosted language packs as the official channel — CosmicScale hosts finished packs on Archive.org.
+
+Also: [onboarding #603](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/603), [network bnupdate #515](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/515).
+
+**Upstream process (Aug 2026, #299):** auto-translate XML → native review → manual user-guide edit → UI spacing → images/textures → README (AI + native review). Wait for CosmicScale’s updated English / translation pack after @DWGW001’s English review before a full rebase.
 
 ### 3. Build the language pack
 
@@ -185,16 +198,19 @@ To publish `language-pak-ukr`:
 - [ ] All primary channels translated (Game Collection, Music, Photo, Movie, Internet)
 - [ ] Guide + troubleshooting scenes checked for text overflow
 - [ ] `sysconf.xml` screen-size strings tested (`Повний екран` for full-screen mode)
-- [ ] POPStarter / OPL Ukrainian assets present in this repo
+- [x] POPStarter / OPL Ukrainian assets present in this repo
+- [x] Aug-13 CosmicScale polish applied in workspace (`mailer` Advanced, `netconf` spacing/strings, `about.png` URL, Ukrainian `partitionA.png`) — rebase again when new English pack drops
+- [ ] Native review of auto-translated XML + manual user-guide pass (#299 process)
 - [ ] `language-pak-ukr-vX.Y.Z.tar.gz` installs cleanly via installer **and** Extras language change
 - [ ] Version recorded in `OPL/version.txt` as `LANG = ukr` after install
+- [ ] `README-UKR.md` for CosmicScale slim PR list
 
 ---
 
 ## Useful upstream links
 
-- [Translation Pack + README (issue #299)](https://github.com/CosmicScale/PSBBN-Definitive-English-Patch/issues/299)
+- [Translation Pack + README (issue #299)](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/299)
 - [bnupdate.tar.gz creation (#509)](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/509)
 - [Network-based translation testing (#515)](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/515)
 - [Translation onboarding (#603)](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/603)
-- [Multilingual coordination thread (#299)](https://github.com/CosmicScale/PSBBN-Definitive-English-Patch/issues/299)
+- [Ukrainian translation (#641)](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/641)
