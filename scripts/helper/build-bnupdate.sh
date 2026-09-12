@@ -13,7 +13,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-VERSION="${1:-1.1.0}"
+VERSION="${1:-1.2.0}"
 SRC="${ROOT}/translations/PSBBN_Ukrainian"
 OUT_DIR="${ROOT}/translations/output"
 OUT="${OUT_DIR}/bnupdate-ukr-v${VERSION}.tar.gz"

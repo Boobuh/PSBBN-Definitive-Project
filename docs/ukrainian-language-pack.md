@@ -28,29 +28,42 @@ The installer prefers a **local** tarball when it is equal to or newer than the 
 
 ## Important: Ukrainian Cyrillic needs custom fonts
 
-PSBBN `_SCE` fonts include basic Cyrillic (`U+0410–U+044F`) but **not** all Ukrainian letters (`Є`, `І`, `Ї`, `Ґ`). Those render as blank boxes unless you merge a donor font.
+PSBBN `_SCE` fonts include basic Cyrillic (`U+0410–U+044F`) but spacing can look wrong, and some Ukrainian letters need a proper Cyrillic set.
 
-### Automated font build (recommended)
+### Preferred: CosmicScale custom Cyrillic (issue #641)
+
+On **2026-09-08** CosmicScale posted a custom Cyrillic font pack for testing (same fonts used with the Russian work):
+
+- [fonts.zip](https://github.com/user-attachments/files/31954773/fonts.zip) — `RM_SCE.PST`, `SGR_SCE.PST`, `SRGR_SCE.PST`
 
 ```bash
-# Requires FontForge
-sudo apt install fontforge    # Debian/Ubuntu
+./scripts/helper/prepare-ukrainian-fonts.sh   # downloads CosmicScale zip + fills SE slots
+./scripts/helper/build-language-pak.sh 1.2.0
+./scripts/helper/build-bnupdate.sh 1.2.0
+```
+
+**Still waiting:** improved English translation pack — CosmicScale will ping when ready; rebase Ukrainian XML on that before final PR.
+
+### Automated font build
+
+```bash
+# Requires FontForge for SE merge path (optional); wget/unzip for CosmicScale fonts
+sudo apt install fontforge unzip wget
 
 ./scripts/helper/prepare-ukrainian-fonts.sh
 ```
 
 This script:
 
-1. Downloads [decrypted PSBBN fonts](https://github.com/user-attachments/files/26038234/decryptedFonts.tar.gz) from upstream issue #299
-2. Downloads [Noto Sans](https://fonts.google.com/noto/specimen/Noto+Sans) (OFL license) as the Cyrillic donor
-3. Merges `U+0400–U+04FF` into every PSBBN font using `scripts/helper/fonts/merge-ukrainian-glyphs.pe`
-4. Writes `.PST` files to `translations/PSBBN_Ukrainian/opt0/bn/fonts/`
+1. Downloads CosmicScale [custom Cyrillic SCE fonts](https://github.com/user-attachments/files/31954773/fonts.zip) from [#641](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/641)
+2. Installs `RM_SCE.PST` / `SGR_SCE.PST` / `SRGR_SCE.PST` into the workspace
+3. Fills SE1/SE2 slots via FontForge merge (if available) or Noto Sans fallback
 
 Modern PSBBN accepts **unencrypted TTF data** with a `.PST` extension — no re-encryption needed.
 
 ### Manual workflow (FontForge GUI)
 
-See [BeLANzO666’s font merge video](https://youtu.be/VuQ_pJyxTQA) and [NotALuckyPey’s font research](https://github.com/CosmicScale/PSBBN-Definitive-English-Patch/issues/299#issuecomment-4070953125):
+See [BeLANzO666’s font merge video](https://youtu.be/VuQ_pJyxTQA) and [NotALuckyPey’s font research](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/299#issuecomment-4070953125):
 
 1. Decrypt original fonts with `scripts/helper/fonts/PSTDecrypt.c` if needed
 2. Open an `_SCE.TTF` file in FontForge
@@ -61,7 +74,7 @@ See [BeLANzO666’s font merge video](https://youtu.be/VuQ_pJyxTQA) and [NotALuc
 
 | Pattern | Role |
 |---------|------|
-| `*_SCE.PST` | Main menu fonts (required) |
+| `*_SCE.PST` | Main menu fonts (required) — **use CosmicScale Cyrillic** |
 | `*_SE1.PST`, `*_SE2.PST` | Secondary screens, extended Latin symbols |
 
 Install path on the console: `__linux.4/bn/fonts/` (packaged automatically by `build-language-pak.sh`).
@@ -194,16 +207,18 @@ To publish `language-pak-ukr`:
 
 ## Checklist before release
 
-- [ ] Custom Cyrillic fonts installed and verified on PS2
+- [x] Custom Cyrillic fonts (CosmicScale #641 `fonts.zip` SCE set) installed in workspace / pack v1.2.0 — **verify spacing on PS2**
 - [ ] All primary channels translated (Game Collection, Music, Photo, Movie, Internet)
 - [ ] Guide + troubleshooting scenes checked for text overflow
 - [ ] `sysconf.xml` screen-size strings tested (`Повний екран` for full-screen mode)
 - [x] POPStarter / OPL Ukrainian assets present in this repo
 - [x] Aug-13 CosmicScale polish applied in workspace (`mailer` Advanced, `netconf` spacing/strings, `about.png` URL, Ukrainian `partitionA.png`) — rebase again when new English pack drops
 - [ ] Native review of auto-translated XML + manual user-guide pass (#299 process)
+- [ ] Rebase on CosmicScale improved English pack (he will announce on #641 / #299)
 - [ ] `language-pak-ukr-vX.Y.Z.tar.gz` installs cleanly via installer **and** Extras language change
 - [ ] Version recorded in `OPL/version.txt` as `LANG = ukr` after install
 - [ ] `README-UKR.md` for CosmicScale slim PR list
+- [ ] Send CosmicScale a fresh `bnupdate.tar.gz` for Archive.org review when fonts + EN rebase look good on hardware
 
 ---
 
