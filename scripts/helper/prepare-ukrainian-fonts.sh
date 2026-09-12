@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 #
 # Prepare PSBBN fonts with Ukrainian Cyrillic support.
-# Writes .PST files into the translation workspace using Noto Sans.
+# Writes .PST files into the translation workspace.
 #
-# Modern PSBBN accepts unencrypted TrueType data with a .PST extension.
-# If FontForge can open the stock PSBBN fonts, glyphs are merged; otherwise
-# Noto Sans is copied for each required PSBBN font slot.
+# Preferred (CosmicScale #641, 2026-09-08): official custom Cyrillic SCE fonts
+#   https://github.com/user-attachments/files/31954773/fonts.zip
+#   → RM_SCE.PST, SGR_SCE.PST, SRGR_SCE.PST
+#
+# Fallback for SE1/SE2 slots: Noto Sans (OFL) as .PST, or FontForge merge
+# into decrypted stock fonts when available.
 #
 # Usage: ./scripts/helper/prepare-ukrainian-fonts.sh
 
@@ -18,11 +21,14 @@ WORK="${WORKSPACE}/fonts-work"
 OUTPUT="${WORKSPACE}/PSBBN_Ukrainian/opt0/bn/fonts"
 DECRYPTED_URL="https://github.com/user-attachments/files/26038234/decryptedFonts.tar.gz"
 NOTO_URL="https://raw.githubusercontent.com/notofonts/noto-fonts/main/hinted/ttf/NotoSans/NotoSans-Regular.ttf"
+# CosmicScale custom Cyrillic (issue #641) — shared with Russian translation work
+COSMIC_CYRILLIC_URL="https://github.com/user-attachments/files/31954773/fonts.zip"
 
-PST_NAMES=(
+SCE_NAMES=(RM_SCE SGR_SCE SRGR_SCE)
+SE_NAMES=(
     MBDB_SE1 MBDB_SE2 MBR_SE1 MBR_SE2 REB_SE1 REB_SE2
-    RM_SCE RM_SE1 RM_SE2 SGB_SE1 SGB_SE2
-    SGR_SCE SGR_SE1 SGR_SE2 SRGB_SE1 SRGB_SE2 SRGR_SCE SRGR_SE1 SRGR_SE2
+    RM_SE1 RM_SE2 SGB_SE1 SGB_SE2
+    SGR_SE1 SGR_SE2 SRGB_SE1 SRGB_SE2 SRGR_SE1 SRGR_SE2
 )
 
 mkdir -p "${WORK}" "${OUTPUT}"
@@ -66,8 +72,43 @@ can_merge_fonts() {
     fontforge -lang=ff -c "Open(\"${probe}\"); Close();" >/dev/null 2>&1
 }
 
-echo "==> Downloading decrypted PSBBN fonts..."
+install_cosmic_cyrillic_sce() {
+    local zip="${WORK}/cosmic-cyrillic-fonts.zip"
+    local extract="${WORK}/cosmic-cyrillic"
+
+    echo "==> Fetching CosmicScale custom Cyrillic fonts (#641)..."
+    if [[ ! -f "${zip}" || ! -s "${zip}" ]]; then
+        wget -O "${zip}" "${COSMIC_CYRILLIC_URL}"
+    fi
+
+    rm -rf "${extract}"
+    mkdir -p "${extract}"
+    unzip -qo "${zip}" -d "${extract}"
+
+    local src_dir=""
+    if [[ -d "${extract}/fonts" ]]; then
+        src_dir="${extract}/fonts"
+    else
+        src_dir="${extract}"
+    fi
+
+    local name
+    for name in "${SCE_NAMES[@]}"; do
+        if [[ ! -f "${src_dir}/${name}.PST" ]]; then
+            echo "[X] Missing ${name}.PST in CosmicScale fonts.zip" >&2
+            return 1
+        fi
+        cp -f "${src_dir}/${name}.PST" "${OUTPUT}/${name}.PST"
+        echo "    ${name}.PST ($(du -h "${OUTPUT}/${name}.PST" | cut -f1))  [CosmicScale Cyrillic]"
+    done
+}
+
+echo "==> Installing CosmicScale SCE Cyrillic fonts..."
+install_cosmic_cyrillic_sce
+
+echo "==> Preparing secondary (SE1/SE2) font slots..."
 if [[ ! -f "${WORK}/decryptedFonts.tar.gz" ]]; then
+    echo "==> Downloading decrypted PSBBN fonts..."
     wget -O "${WORK}/decryptedFonts.tar.gz" "${DECRYPTED_URL}"
 fi
 tar xzf "${WORK}/decryptedFonts.tar.gz" -C "${WORK}"
@@ -75,18 +116,20 @@ tar xzf "${WORK}/decryptedFonts.tar.gz" -C "${WORK}"
 DONOR_FONT="$(resolve_donor_font)" || exit 1
 
 if can_merge_fonts; then
-    echo "==> Merging Cyrillic glyphs into PSBBN fonts (FontForge)..."
-    for src in "${WORK}"/*.TTF; do
-        base="$(basename "${src}" .TTF)"
-        out="${OUTPUT}/${base}.PST"
-        echo "    ${base}.PST"
-        fontforge -quiet -script "${FONTS_DIR}/merge-ukrainian-glyphs.pe" \
-            "${src}" "${DONOR_FONT}" "${out}"
+    echo "==> Merging Cyrillic glyphs into SE fonts (FontForge)..."
+    for name in "${SE_NAMES[@]}"; do
+        src="${WORK}/${name}.TTF"
+        out="${OUTPUT}/${name}.PST"
+        if [[ -f "${src}" ]]; then
+            echo "    ${name}.PST"
+            fontforge -quiet -script "${FONTS_DIR}/merge-ukrainian-glyphs.pe" \
+                "${src}" "${DONOR_FONT}" "${out}"
+        fi
     done
 else
     echo "==> FontForge cannot open stock PSBBN fonts on this system."
-    echo "    Using Noto Sans as .PST replacements (supported on PSBBN 4.0.1+)."
-    for name in "${PST_NAMES[@]}"; do
+    echo "    Using Noto Sans for SE1/SE2 slots (SCE fonts already CosmicScale Cyrillic)."
+    for name in "${SE_NAMES[@]}"; do
         out="${OUTPUT}/${name}.PST"
         cp -f "${DONOR_FONT}" "${out}"
         echo "    ${name}.PST"
@@ -98,11 +141,14 @@ cat <<EOF
 [✓] Font files written to:
     ${OUTPUT}/
 
-PSBBN loads *_SCE.PST fonts in the main menu. Test on hardware after installing
-your language pack.
+Main UI uses CosmicScale custom Cyrillic:
+  RM_SCE.PST  SGR_SCE.PST  SRGR_SCE.PST
+  (from https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/641)
+
+Test on PS2 hardware after installing your language pack / bnupdate.
 
 Next:
-  1. Translate XML/text under translations/PSBBN_Ukrainian/opt0/bn/
-  2. ./scripts/helper/build-language-pak.sh 1.0.0
+  1. ./scripts/helper/build-language-pak.sh 1.2.0
+  2. ./scripts/helper/build-bnupdate.sh 1.2.0
 
 EOF
