@@ -80,4 +80,6 @@ path.cfg
 __pycache__/
 scripts/assets/OPL/user_id
 translations/*
-!translations/output/.cursor/
+!translations/output/
+!translations/output/.gitkeep
+.cursor/
