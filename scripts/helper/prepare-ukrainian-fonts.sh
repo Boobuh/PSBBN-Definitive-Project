@@ -33,6 +33,18 @@ SE_NAMES=(
 
 mkdir -p "${WORK}" "${OUTPUT}"
 
+download() {
+    local url="$1" dest="$2"
+    if command -v curl >/dev/null 2>&1; then
+        curl -L --fail --progress-bar -o "${dest}" "${url}"
+    elif command -v wget >/dev/null 2>&1; then
+        wget -O "${dest}" "${url}"
+    else
+        echo "[X] Need curl or wget to download ${url}" >&2
+        return 1
+    fi
+}
+
 resolve_donor_font() {
     local dest="${WORK}/NotoSans-Regular.ttf"
 
@@ -54,7 +66,7 @@ resolve_donor_font() {
     fi
 
     echo "==> Downloading Noto Sans donor font (OFL license)..." >&2
-    if wget -4 -O "${dest}" "${NOTO_URL}" && [[ -s "${dest}" ]]; then
+    if download "${NOTO_URL}" "${dest}" && [[ -s "${dest}" ]]; then
         echo "${dest}"
         return 0
     fi
@@ -78,7 +90,7 @@ install_cosmic_cyrillic_sce() {
 
     echo "==> Fetching CosmicScale custom Cyrillic fonts (#641)..."
     if [[ ! -f "${zip}" || ! -s "${zip}" ]]; then
-        wget -O "${zip}" "${COSMIC_CYRILLIC_URL}"
+        download "${COSMIC_CYRILLIC_URL}" "${zip}"
     fi
 
     rm -rf "${extract}"
@@ -109,7 +121,7 @@ install_cosmic_cyrillic_sce
 echo "==> Preparing secondary (SE1/SE2) font slots..."
 if [[ ! -f "${WORK}/decryptedFonts.tar.gz" ]]; then
     echo "==> Downloading decrypted PSBBN fonts..."
-    wget -O "${WORK}/decryptedFonts.tar.gz" "${DECRYPTED_URL}"
+    download "${DECRYPTED_URL}" "${WORK}/decryptedFonts.tar.gz"
 fi
 tar xzf "${WORK}/decryptedFonts.tar.gz" -C "${WORK}"
 
@@ -148,7 +160,7 @@ Main UI uses CosmicScale custom Cyrillic:
 Test on PS2 hardware after installing your language pack / bnupdate.
 
 Next:
-  1. ./scripts/helper/build-language-pak.sh 1.2.0
-  2. ./scripts/helper/build-bnupdate.sh 1.2.0
+  1. ./scripts/helper/build-language-pak.sh 1.3.0
+  2. ./scripts/helper/build-bnupdate.sh 1.3.0
 
 EOF

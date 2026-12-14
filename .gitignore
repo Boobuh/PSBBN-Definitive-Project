@@ -17,10 +17,14 @@ games/APPS/*.elf
 games/APPS/*.ELF
 scripts/tmp
 scripts/assets/Hugopocked POPStarter Fixes (2023-08-11)/
+graphify-out/
 logs/
 *.log
 *.gz
-!scripts/assets/language-pak-ukr*.tar.gz
+# CosmicScale #641: do not host language packs / bnupdate on GitHub (PSBBN system files).
+# Official packs go via Archive.org after CosmicScale review.
+scripts/assets/language-pak-ukr*.tar.gz
+translations/output/*.tar.gz
 *.zip
 *.st
 *.iso
@@ -73,4 +77,4 @@ media.cfg
 bnupdate.tar.gz
 path.cfg
 translations/*
-!translations/output/
+!translations/output/.cursor/

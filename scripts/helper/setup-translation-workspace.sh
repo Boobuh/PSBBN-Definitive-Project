@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Prepare a local workspace for translating PSBBN into Ukrainian.
-# Creates translations/PSBBN_Ukrainian from the upstream translation pack
-# and translations/reference from the latest English language-pak.
+# English base is CosmicScale's Language-Packs `eng/` (v5.1 era / open-bn).
+# Optional: PSBBN-translation-pack-v5.1.zip for image templates + example bnupdate.
 #
 # Usage: ./scripts/helper/setup-translation-workspace.sh
 
@@ -10,45 +10,109 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 WORKSPACE="${ROOT}/translations"
-SOURCE_ZIP="${WORKSPACE}/PSBBN-translation-pack-v3.5.zip"
-TRANSLATION_PACK_URL="https://github.com/user-attachments/files/26068990/PSBBN-translation-pack-v3.5.zip"
+LANG_PACKS_DIR="${WORKSPACE}/PSBBN-Definitive-Project-Language-Packs"
+LANG_PACKS_URL="https://github.com/CosmicScale/PSBBN-Definitive-Project-Language-Packs.git"
+SOURCE_ZIP="${WORKSPACE}/PSBBN-translation-pack-v5.1.zip"
+TRANSLATION_PACK_URL="https://github.com/user-attachments/files/36220544/PSBBN-translation-pack-v5.1.zip"
 ARCHIVE_URL="https://archive.org/download/psbbn-definitive-patch-v4.1"
 REFERENCE_TAR="${WORKSPACE}/reference/language-pak-eng-v1.1.0.tar.gz"
+UKR_VERSION="${PSBBN_UKR_LANG_PACK_VERSION:-1.3.0}"
+
+download() {
+    local url="$1" dest="$2"
+    if command -v curl >/dev/null 2>&1; then
+        curl -L --fail --progress-bar -o "${dest}" "${url}"
+    elif command -v wget >/dev/null 2>&1; then
+        wget -O "${dest}" "${url}"
+    else
+        echo "[X] Need curl or wget to download ${url}" >&2
+        exit 1
+    fi
+}
 
 mkdir -p "${WORKSPACE}/reference" "${WORKSPACE}/output"
 
-echo "==> Downloading upstream translation pack (v3.5)..."
+echo "==> Ensuring CosmicScale Language-Packs checkout (English base)..."
+if [[ -d "${LANG_PACKS_DIR}/.git" ]]; then
+    git -C "${LANG_PACKS_DIR}" fetch --depth 1 origin main
+    git -C "${LANG_PACKS_DIR}" checkout -q FETCH_HEAD
+else
+    rm -rf "${LANG_PACKS_DIR}"
+    git clone --depth 1 "${LANG_PACKS_URL}" "${LANG_PACKS_DIR}"
+fi
+
+ENG_ROOT="${LANG_PACKS_DIR}/eng"
+if [[ ! -d "${ENG_ROOT}/script" ]]; then
+    echo "[X] Expected ${ENG_ROOT}/script after cloning Language-Packs." >&2
+    exit 1
+fi
+
+echo "==> Building PSBBN_Ukrainian/opt0/bn from Language-Packs eng/..."
+rm -rf "${WORKSPACE}/PSBBN_Ukrainian"
+mkdir -p "${WORKSPACE}/PSBBN_Ukrainian/opt0/bn"
+# New pack layout: eng/{data,fonts,im,script} → opt0/bn/
+for part in data fonts im script; do
+    if [[ -d "${ENG_ROOT}/${part}" ]]; then
+        cp -a "${ENG_ROOT}/${part}" "${WORKSPACE}/PSBBN_Ukrainian/opt0/bn/"
+    fi
+done
+
+# Keep example bn binary/modules from v5.1 example patch when present (bootable bnupdate).
+echo "==> Downloading translation pack v5.1 (templates + example bnupdate)..."
 if [[ ! -f "${SOURCE_ZIP}" ]]; then
-    wget -O "${SOURCE_ZIP}" "${TRANSLATION_PACK_URL}"
+    download "${TRANSLATION_PACK_URL}" "${SOURCE_ZIP}"
 else
     echo "    Already present: ${SOURCE_ZIP}"
 fi
 
-echo "==> Extracting PSBBN_English as PSBBN_Ukrainian starting point..."
 TMP_EXTRACT="$(mktemp -d)"
+cleanup_tmp() { rm -rf "${TMP_EXTRACT}"; }
+trap cleanup_tmp EXIT
 unzip -q -o "${SOURCE_ZIP}" -d "${TMP_EXTRACT}"
-
-SRC_ENG="$(find "${TMP_EXTRACT}" -type d -name PSBBN_English | head -1)"
-if [[ -z "${SRC_ENG}" || ! -d "${SRC_ENG}" ]]; then
-    echo "[X] Expected PSBBN_English/ inside the translation pack." >&2
-    exit 1
+EXAMPLE_BNUPDATE="$(find "${TMP_EXTRACT}" -type f -path '*/Example patch/bnupdate.tar.gz' | head -1)"
+if [[ -n "${EXAMPLE_BNUPDATE}" && -f "${EXAMPLE_BNUPDATE}" ]]; then
+    echo "==> Merging non-translated binaries/modules from English example bnupdate..."
+    EXAMPLE_ROOT="$(mktemp -d)"
+    tar xzf "${EXAMPLE_BNUPDATE}" -C "${EXAMPLE_ROOT}"
+    for rel in bn modules; do
+        if [[ -e "${EXAMPLE_ROOT}/opt0/bn/${rel}" && ! -e "${WORKSPACE}/PSBBN_Ukrainian/opt0/bn/${rel}" ]]; then
+            cp -a "${EXAMPLE_ROOT}/opt0/bn/${rel}" "${WORKSPACE}/PSBBN_Ukrainian/opt0/bn/"
+        fi
+    done
+    # Prefer example textures/help already in Language-Packs; only fill gaps.
+    if [[ -d "${EXAMPLE_ROOT}/opt0/bn" ]]; then
+        (
+            cd "${EXAMPLE_ROOT}/opt0/bn"
+            find . -type f ! -path './script/*' ! -path './fonts/*' -print0
+        ) | while IFS= read -r -d '' rel; do
+            dest="${WORKSPACE}/PSBBN_Ukrainian/opt0/bn/${rel#./}"
+            if [[ ! -e "${dest}" ]]; then
+                mkdir -p "$(dirname "${dest}")"
+                cp -a "${EXAMPLE_ROOT}/opt0/bn/${rel#./}" "${dest}"
+            fi
+        done
+    fi
+    rm -rf "${EXAMPLE_ROOT}"
 fi
 
-rm -rf "${WORKSPACE}/PSBBN_Ukrainian"
-cp -a "${SRC_ENG}" "${WORKSPACE}/PSBBN_Ukrainian"
-rm -rf "${TMP_EXTRACT}"
+# Keep image templates handy for texture work.
+TEMPLATES_SRC="$(find "${TMP_EXTRACT}" -type d -name 'Image templates' | head -1)"
+if [[ -n "${TEMPLATES_SRC}" ]]; then
+    rm -rf "${WORKSPACE}/image-templates"
+    cp -a "${TEMPLATES_SRC}" "${WORKSPACE}/image-templates"
+fi
 
 echo "==> Preparing Ukrainian Cyrillic fonts..."
 if ! "${ROOT}/scripts/helper/prepare-ukrainian-fonts.sh"; then
     echo
-    echo "[!] Font build skipped. Install FontForge, then run:"
+    echo "[!] Font build skipped. Install FontForge / unzip, then run:"
     echo "    ./scripts/helper/prepare-ukrainian-fonts.sh"
     echo
 fi
 
 echo "==> Downloading English language-pak reference (__linux.1 / __linux.5 templates)..."
 if [[ ! -f "${REFERENCE_TAR}" ]]; then
-    wget -O "${REFERENCE_TAR}" "${ARCHIVE_URL}/language-pak-eng-v1.1.0.tar.gz"
+    download "${ARCHIVE_URL}/language-pak-eng-v1.1.0.tar.gz" "${REFERENCE_TAR}"
 else
     echo "    Already present: ${REFERENCE_TAR}"
 fi
@@ -57,16 +121,21 @@ echo "==> Extracting reference partitions..."
 rm -rf "${WORKSPACE}/reference/__linux.1" "${WORKSPACE}/reference/__linux.4" "${WORKSPACE}/reference/__linux.5"
 tar xzf "${REFERENCE_TAR}" -C "${WORKSPACE}/reference"
 
-UKR_VERSION="${PSBBN_UKR_LANG_PACK_VERSION:-1.0.0}"
-echo "==> Building language-pak-ukr-v${UKR_VERSION}.tar.gz..."
+echo "==> Building language-pak-ukr-v${UKR_VERSION}.tar.gz (English base + fonts; translate next)..."
 "${ROOT}/scripts/helper/build-language-pak.sh" "${UKR_VERSION}"
 
 cat <<EOF
 
-Workspace ready:
+Workspace ready (English v5.1 / Language-Packs base):
 
   Edit files here:
     ${WORKSPACE}/PSBBN_Ukrainian/opt0/bn/
+
+  English source:
+    ${ENG_ROOT}/
+
+  Image templates:
+    ${WORKSPACE}/image-templates/
 
   Reference English partitions:
     ${WORKSPACE}/reference/
@@ -76,10 +145,8 @@ Workspace ready:
     ${ROOT}/scripts/assets/language-pak-ukr-v${UKR_VERSION}.tar.gz
 
 Next steps:
-  1. Read docs/ukrainian-language-pack.md
-  2. Translate XML/PNG/TM2 files under opt0/bn/
-  3. Re-run: ./scripts/helper/build-language-pak.sh ${UKR_VERSION}
-     or:     ./scripts/helper/ensure-ukrainian-language-pak.sh
-  4. Install or update PSBBN with Ukrainian selected
+  1. ./scripts/helper/translate-psbbn-xml.py --apply --include-japanese --rebuild
+  2. ./scripts/helper/build-bnupdate.sh ${UKR_VERSION}
+  3. Hardware QA, then send CosmicScale bnupdate-ukr for #641 review
 
 EOF
