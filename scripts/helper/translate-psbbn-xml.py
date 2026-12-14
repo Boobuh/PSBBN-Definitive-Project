@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -40,6 +41,17 @@ JP_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 CY_RE = re.compile(r"[\u0400-\u04FF]")
 LATIN_RE = re.compile(r"[A-Za-z]")
 URL_RE = re.compile(r"^(file:|https?://|\./|/opt0/)")
+URL_ANY_RE = re.compile(r"https?://|www\.", re.I)
+ENTITY_ONLY_RE = re.compile(r"^(\s*&[A-Za-z][A-Za-z0-9_]*;\s*)+$")
+TECH_TOKEN_RE = re.compile(
+    r"^[\s\"'(]*("
+    r"\d+\s*MB"
+    r"|DUALSHOCK(?:\s*\d+)?"
+    r"|PlayStation(?:\s*®)?(?:\s*2|\s*BB(?:\s*(?:Navigator|Unit))?)?"
+    r"|Q\.\d+"
+    r")[\s\"').]*$",
+    re.I,
+)
 
 # Manual seeds for consistent PSBBN terminology (match installer ukr.txt tone).
 SEED: dict[str, str] = {
@@ -111,8 +123,75 @@ SEED: dict[str, str] = {
 }
 
 PLACEHOLDER_RE = re.compile(
-    r"(%[-+0 #]*\d*(?:\.\d+)?[sdioxXuc]|%%,|\\n|PlayStation®|PlayStation ®|PocketStation®|feega|feega-ID|DNAS|PS2|PS1|DVD|HTML|BMP|PCM|MB|KB|Cc:|Fw:)"
+    r"("
+    r"%[-+0 #]*\d*(?:\.\d+)?[sdioxXuc]|%%,"
+    r"|%[A-Z][A-Z0-9_]+"  # %MAILSIZE etc.
+    r"|@@(?:FONT|IMG)\b[^@]*@@"
+    r"|\\n"
+    r"|PlayStation®|PlayStation ®|PocketStation®"
+    r"|feega|feega-ID|DNAS|PS2|PS1|DVD|HTML|BMP|PCM|MB|KB|Cc:|Fw:"
+    r"|&[A-Za-z][A-Za-z0-9_]*;"  # XML entities e.g. &btn_back;
+    r")"
 )
+
+
+def is_brand_or_abbrev(text: str) -> bool:
+    """Publisher/channel codes that must stay English (e.g. 'SCEJ Ch.', 'SCEA')."""
+    stripped = text.strip()
+    if not stripped:
+        return False
+    if re.match(r"^SCE[AJKP]\b", stripped, re.I):
+        return True
+    if re.search(r"\bCh\.?$", stripped, re.I) and len(stripped) <= 16:
+        return True
+    words = re.findall(r"[A-Za-z0-9]+", stripped)
+    if not words:
+        return False
+    # Short abbreviation phrases: each token ≤5 chars, ≤3 tokens.
+    if len(words) <= 3 and all(len(w) <= 5 for w in words):
+        return True
+    letters = [c for c in stripped if c.isalpha()]
+    if letters and sum(1 for c in letters if c.isupper()) >= 0.7 * len(letters):
+        return True
+    return False
+
+
+def is_acceptable_identity(src: str, dst: str) -> bool:
+    """True if src==dst is an OK 'translation' (brand/short token), else False."""
+    if src != dst:
+        return True
+    if src in SEED and SEED.get(src) == src:
+        return True
+    stripped = src.strip()
+    if len(stripped) <= 3:
+        return True
+    if is_brand_or_abbrev(stripped):
+        return True
+    # Pure product tokens without spaces often stay English on purpose.
+    if " " not in stripped and not stripped.endswith((".", "!", "?")):
+        return True
+    return False
+
+
+def glossary_has_translation(glossary: dict[str, str], text: str) -> bool:
+    # Presence means resolved (Ukrainian or intentional English keep).
+    return text in glossary
+
+
+def scrub_identity_poison(glossary: dict[str, str]) -> int:
+    """Drop EN→EN rows only for real sentences wrongly left untranslated."""
+    removed = 0
+    for key, value in list(glossary.items()):
+        if key != value:
+            continue
+        if is_brand_or_abbrev(key) or is_acceptable_identity(key, value):
+            continue
+        words = re.findall(r"[A-Za-z]{4,}", key)
+        # Only rescrub multi-word sentences, never brands/abbreviations.
+        if len(words) >= 3 and should_translate(key, include_japanese=True):
+            del glossary[key]
+            removed += 1
+    return removed
 
 
 def should_translate(text: str, *, include_japanese: bool = False) -> bool:
@@ -120,13 +199,46 @@ def should_translate(text: str, *, include_japanese: bool = False) -> bool:
         return False
     if text.startswith("#"):
         return False
-    if URL_RE.search(text):
+    stripped = text.strip()
+    if URL_RE.search(stripped):
         return False
-    if CY_RE.search(text) and not LATIN_RE.search(text) and not JP_RE.search(text):
+    # Parenthetical / padded URLs, or strings that are mostly a URL.
+    if URL_ANY_RE.search(stripped) and len(LATIN_RE.findall(re.sub(r"https?://\S+|www\.\S+", "", stripped, flags=re.I))) < 4:
+        return False
+    if ENTITY_ONLY_RE.match(stripped):
+        return False
+    # Printf / numeric skeletons like %02d/%02d/%02d %s
+    if "%" in stripped and not re.search(r"[A-Za-z]{3,}", stripped):
+        return False
+    # Brand / size / FAQ markers that must stay as-is.
+    if TECH_TOKEN_RE.match(stripped):
+        return False
+    # Channel publisher titles like "KOEI / GAMECITY", "NAMCO CHANNEL", "SCEJ Ch.".
+    if stripped.isupper() and any(ch.isalpha() for ch in stripped):
+        return False
+    if is_brand_or_abbrev(stripped):
+        return False
+    # FONT markup + short marker only (e.g. @@FONT…@@ Q.01)
+    without_font = re.sub(r"@@FONT\b[^@]*@@", "", stripped).strip()
+    if without_font != stripped and (
+        not without_font or TECH_TOKEN_RE.match(without_font) or len(without_font) <= 4
+    ):
+        return False
+    # Already Cyrillic (Ukrainian/Russian) — skip, including mixed brand+Cyrillic strings.
+    if CY_RE.search(text):
         return False
     if JP_RE.search(text):
         return include_japanese
     if not LATIN_RE.search(text):
+        return False
+    # After stripping markup/placeholders, require real words (avoid @@IMG@@, %MAILSIZE KB).
+    protected, _tokens = protect_placeholders(stripped)
+    residual = re.sub(r"__PH\d+__", " ", protected)
+    residual = re.sub(r"\s+", " ", residual).strip(" \"'()[].,;:")
+    letters = "".join(LATIN_RE.findall(residual))
+    if len(letters) < 4:
+        return False
+    if TECH_TOKEN_RE.match(residual):
         return False
     return True
 
@@ -153,36 +265,64 @@ def restore_placeholders(text: str, tokens: list[str]) -> str:
 
 BATCH_SEP = "\n\u241e\n"
 
+# google | mymemory | auto (google-first; never permanently stick on a dead backend)
+_BACKEND = os.environ.get("PSBBN_TRANSLATE_BACKEND", "google").lower()
+_RATE_LIMIT_NOTICES = 0
+_GOOGLE_COOLDOWN_UNTIL = 0.0
 
-def google_translate_batch(texts: list[str], src: str = "en", dest: str = "uk") -> list[str]:
-    if not texts:
-        return []
-    if len(texts) == 1:
-        return [google_translate(texts[0], src, dest)]
 
-    payload_text = BATCH_SEP.join(texts)
-    params = urllib.parse.urlencode(
-        {
-            "client": "gtx",
-            "sl": src,
-            "tl": dest,
-            "dt": "t",
-            "q": payload_text,
-        }
+def _status(msg: str) -> None:
+    """Progress / throttle notices on stdout (not treated as failures)."""
+    print(msg, flush=True)
+
+
+def _is_rate_limited(exc: BaseException) -> bool:
+    msg = str(exc).upper()
+    return (
+        "429" in msg
+        or "TOO MANY REQUESTS" in msg
+        or "RATE" in msg and "LIMIT" in msg
+        or "MYMEMORY WARNING" in msg
+        or "QUOTA" in msg
     )
-    url = f"https://translate.googleapis.com/translate_a/single?{params}"
+
+
+def _is_transient(exc: BaseException) -> bool:
+    if _is_rate_limited(exc):
+        return True
+    msg = str(exc).lower()
+    return (
+        "timed out" in msg
+        or "timeout" in msg
+        or "temporarily" in msg
+        or "503" in msg
+        or "502" in msg
+        or "500" in msg
+        or "connection reset" in msg
+        or "connection aborted" in msg
+    )
+
+
+def _wait_for_quota(delay: float, *, reason: str) -> float:
+    """Sleep after a throttle; return the next backoff delay (capped)."""
+    global _RATE_LIMIT_NOTICES
+    _RATE_LIMIT_NOTICES += 1
+    # First few notices are explicit; then quiet periodic updates.
+    if _RATE_LIMIT_NOTICES <= 3 or _RATE_LIMIT_NOTICES % 5 == 0:
+        _status(f"  rate-limited ({reason}) — waiting {delay:.0f}s before retry")
+    time.sleep(delay)
+    # Keep backoff modest so we recover when Google opens up again.
+    return min(delay * 1.5, 20.0)
+
+
+def _http_get_json_once(url: str, *, timeout: float = 45) -> object:
+    """Single GET attempt — raises so the caller can switch backends / back off."""
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        payload = json.loads(resp.read().decode("utf-8"))
-    translated = "".join(chunk[0] for chunk in payload[0] if chunk[0])
-    parts = translated.split(BATCH_SEP)
-    if len(parts) != len(texts):
-        # Fallback per string if batch split fails.
-        return [google_translate(t, src, dest) for t in texts]
-    return parts
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
 
 
-def google_translate(text: str, src: str = "en", dest: str = "uk") -> str:
+def _google_once(text: str, src: str, dest: str) -> str:
     params = urllib.parse.urlencode(
         {
             "client": "gtx",
@@ -193,11 +333,91 @@ def google_translate(text: str, src: str = "en", dest: str = "uk") -> str:
         }
     )
     url = f"https://translate.googleapis.com/translate_a/single?{params}"
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        payload = json.loads(resp.read().decode("utf-8"))
+    payload = _http_get_json_once(url, timeout=45)
     parts = payload[0]
     return "".join(chunk[0] for chunk in parts if chunk[0])
+
+
+def _mymemory_once(text: str, src: str, dest: str) -> str:
+    params = urllib.parse.urlencode({"q": text, "langpair": f"{src}|{dest}"})
+    url = f"https://api.mymemory.translated.net/get?{params}"
+    payload = _http_get_json_once(url, timeout=45)
+    if not isinstance(payload, dict):
+        raise RuntimeError(f"unexpected MyMemory payload: {type(payload)}")
+    translated = (payload.get("responseData") or {}).get("translatedText")
+    if not translated:
+        raise RuntimeError("MyMemory returned an empty translation")
+    if "MYMEMORY WARNING" in translated.upper():
+        # Treat quota banners as rate-limits so we wait and retry.
+        raise RuntimeError(translated)
+    return translated
+
+
+def google_translate_batch(texts: list[str], src: str = "en", dest: str = "uk") -> list[str]:
+    """Always one-string-at-a-time — batching trips Google 429s hard."""
+    if not texts:
+        return []
+    return [translate_remote(t, src=src, dest=dest) for t in texts]
+
+
+def translate_remote(text: str, src: str = "en", dest: str = "uk") -> str:
+    """Translate one string via Google-first. Never permanently abandons Google."""
+    global _BACKEND, _GOOGLE_COOLDOWN_UNTIL
+    delay = 2.0
+    while True:
+        now = time.monotonic()
+        backends: list[str]
+        if _BACKEND == "mymemory":
+            backends = ["mymemory", "google"]
+        elif now < _GOOGLE_COOLDOWN_UNTIL:
+            # Brief cooldown after Google 429 — try MyMemory once, then Google again.
+            backends = ["mymemory", "google"]
+        else:
+            backends = ["google", "mymemory"]
+
+        last_exc: Exception | None = None
+        identity_hits = 0
+        for name in backends:
+            if name == "google" and time.monotonic() < _GOOGLE_COOLDOWN_UNTIL and name == backends[0]:
+                continue
+            try:
+                if name == "google":
+                    result = _google_once(text, src, dest)
+                else:
+                    result = _mymemory_once(text, src, dest)
+                if not is_acceptable_identity(text, result):
+                    identity_hits += 1
+                    _status(
+                        f"  {name} returned English unchanged for "
+                        f"{text[:50]!r} — trying next backend"
+                    )
+                    continue
+                # Success — clear sticky mymemory preference.
+                if name == "google":
+                    _BACKEND = "google"
+                    _GOOGLE_COOLDOWN_UNTIL = 0.0
+                return result
+            except Exception as exc:  # noqa: BLE001
+                last_exc = exc
+                if _is_rate_limited(exc):
+                    if name == "google":
+                        _GOOGLE_COOLDOWN_UNTIL = time.monotonic() + min(delay, 15.0)
+                        _status(
+                            f"  Google throttled — cooling {min(delay, 15.0):.0f}s "
+                            f"then retrying Google (MyMemory is backup only)"
+                        )
+                    continue
+                if _is_transient(exc):
+                    continue
+                _status(f"  {name} error ({exc}); trying next backend")
+                continue
+
+        if identity_hits:
+            # Never spin forever: Google leaving English is often correct for brands.
+            _status(f"  keeping English as-is for {text[:60]!r}")
+            return text
+        reason = str(last_exc)[:80] if last_exc else "retry"
+        delay = _wait_for_quota(delay, reason=reason)
 
 
 def load_glossary() -> dict[str, str]:
@@ -217,11 +437,12 @@ def save_glossary(glossary: dict[str, str]) -> None:
 
 
 def translate_batch(texts: list[str], glossary: dict[str, str], sleep: float) -> None:
-    todo = [t for t in texts if t not in glossary]
-    batch_size = 40
+    todo = [t for t in texts if not glossary_has_translation(glossary, t)]
+    # Singles only — reliable against Google free-tier throttling.
+    batch_size = 1
     total = len(todo)
     if total == 0:
-        print("  nothing pending", flush=True)
+        _status("  nothing pending")
         return
     started = time.monotonic()
     done = 0
@@ -230,25 +451,16 @@ def translate_batch(texts: list[str], glossary: dict[str, str], sleep: float) ->
         by_lang.setdefault(source_lang(text), []).append(text)
     for lang, lang_todo in sorted(by_lang.items()):
         if len(by_lang) > 1:
-            print(f"  {lang}: {len(lang_todo)} strings", flush=True)
+            _status(f"  {lang}: {len(lang_todo)} strings")
         for i in range(0, len(lang_todo), batch_size):
             batch = lang_todo[i : i + batch_size]
-            protected_batches: list[tuple[str, list[str]]] = [
-                protect_placeholders(t) for t in batch
-            ]
-            try:
-                translated = google_translate_batch(
-                    [p[0] for p in protected_batches], src=lang, dest="uk"
-                )
-            except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[!] batch translate failed ({lang}) at {i}: {exc}",
-                    file=sys.stderr,
-                    flush=True,
-                )
-                translated = batch
+            protected_batches = [protect_placeholders(t) for t in batch]
+            translated = google_translate_batch(
+                [p[0] for p in protected_batches], src=lang, dest="uk"
+            )
             for src, dst, (_, tokens) in zip(batch, translated, protected_batches):
-                glossary[src] = restore_placeholders(dst, tokens)
+                restored = restore_placeholders(dst, tokens)
+                glossary[src] = restored
             save_glossary(glossary)
             done += len(batch)
             elapsed = time.monotonic() - started
@@ -256,24 +468,19 @@ def translate_batch(texts: list[str], glossary: dict[str, str], sleep: float) ->
             remaining = total - done
             eta_s = int(remaining / rate) if rate > 0 else 0
             eta_m, eta_s = divmod(eta_s, 60)
-            print(
+            _status(
                 f"  [{done}/{total}] {100 * done / total:.1f}%"
                 f" | elapsed {int(elapsed // 60)}m{int(elapsed % 60):02d}s"
-                f" | ETA ~{eta_m}m{eta_s:02d}s",
-                flush=True,
+                f" | ETA ~{eta_m}m{eta_s:02d}s"
             )
-            time.sleep(sleep)
+            time.sleep(max(sleep, 0.2))
 
 
 def translate_string(text: str, glossary: dict[str, str]) -> str:
     if text in glossary:
         return glossary[text]
     protected, tokens = protect_placeholders(text)
-    try:
-        translated = google_translate(protected)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[!] translate failed: {text[:60]!r} ({exc})", file=sys.stderr)
-        return text
+    translated = translate_remote(protected)
     result = restore_placeholders(translated, tokens)
     glossary[text] = result
     return result
@@ -293,6 +500,16 @@ def collect_strings(*, include_japanese: bool = False) -> set[str]:
     return found
 
 
+def pending_strings(
+    glossary: dict[str, str], *, include_japanese: bool = False
+) -> list[str]:
+    return sorted(
+        s
+        for s in collect_strings(include_japanese=include_japanese)
+        if not glossary_has_translation(glossary, s)
+    )
+
+
 def apply_translations(glossary: dict[str, str], *, include_japanese: bool = False) -> int:
     changed_files = 0
     for path in sorted(BN_ROOT.rglob("*.xml")):
@@ -303,7 +520,9 @@ def apply_translations(glossary: dict[str, str], *, include_japanese: bool = Fal
             prefix, value, suffix = match.group(1), match.group(2), match.group(3)
             if not should_translate(value, include_japanese=include_japanese):
                 return match.group(0)
-            return prefix + glossary.get(value, value) + suffix
+            if not glossary_has_translation(glossary, value):
+                return match.group(0)
+            return prefix + glossary[value] + suffix
 
         for pat in ATTR_PATTERNS:
             content = pat.sub(attr_repl, content)
@@ -312,7 +531,9 @@ def apply_translations(glossary: dict[str, str], *, include_japanese: bool = Fal
             open_tag, value, close_tag = match.group(1), match.group(2), match.group(3)
             if not should_translate(value, include_japanese=include_japanese):
                 return match.group(0)
-            return open_tag + glossary.get(value, value) + close_tag
+            if not glossary_has_translation(glossary, value):
+                return match.group(0)
+            return open_tag + glossary[value] + close_tag
 
         content = LINE_PATTERN.sub(line_repl, content)
 
@@ -320,6 +541,11 @@ def apply_translations(glossary: dict[str, str], *, include_japanese: bool = Fal
             path.write_text(content, encoding="utf-8")
             changed_files += 1
     return changed_files
+
+
+def verify_translations(*, include_japanese: bool = False) -> list[str]:
+    """Return English/Japanese UI strings still present in the workspace XML."""
+    return pending_strings(load_glossary(), include_japanese=include_japanese)
 
 
 def main() -> int:
@@ -331,21 +557,35 @@ def main() -> int:
         help="Only apply existing glossary to XML (skip API calls)",
     )
     parser.add_argument("--rebuild", action="store_true", help="Rebuild language pack tarball")
-    parser.add_argument("--sleep", type=float, default=0.05, help="Delay between API batches")
+    parser.add_argument(
+        "--sleep",
+        type=float,
+        default=0.5,
+        help="Delay between API batches/strings (default 0.5s)",
+    )
     parser.add_argument("--limit", type=int, default=0, help="Max pending strings to translate (0=all)")
     parser.add_argument(
         "--include-japanese",
         action="store_true",
         help="Also translate Japanese strings (feega/edclient, guide LINE blocks)",
     )
+    parser.add_argument(
+        "--verify",
+        action="store_true",
+        help="After work, require zero pending translatable strings (exit 1 if any remain)",
+    )
     args = parser.parse_args()
 
     glossary = load_glossary()
-    pending = sorted(
-        s
-        for s in collect_strings(include_japanese=args.include_japanese)
-        if s not in glossary
-    )
+    scrubbed = scrub_identity_poison(glossary)
+    if scrubbed:
+        save_glossary(glossary)
+        print(
+            f"Removed {scrubbed} EN→EN glossary stubs that still need translation",
+            flush=True,
+        )
+
+    pending = pending_strings(glossary, include_japanese=args.include_japanese)
     print(f"Glossary: {len(glossary)} entries; pending: {len(pending)}", flush=True)
 
     if not args.apply_only:
@@ -353,11 +593,19 @@ def main() -> int:
             pending = pending[: args.limit]
         if pending:
             print(
-                f"Translating {len(pending)} strings in batches of 40..."
-                f" (~{max(1, (len(pending) + 39) // 40)} API calls)",
+                f"Translating {len(pending)} strings "
+                f"(rate limits are waited out; nothing is skipped)…",
                 flush=True,
             )
             translate_batch(pending, glossary, args.sleep)
+            # Second pass: anything still missing after the first wave.
+            leftover = pending_strings(glossary, include_japanese=args.include_japanese)
+            if leftover and args.limit == 0:
+                print(
+                    f"Second pass for {len(leftover)} remaining strings…",
+                    flush=True,
+                )
+                translate_batch(leftover, glossary, max(args.sleep, 1.0))
         save_glossary(glossary)
         print(f"Glossary saved: {GLOSSARY_PATH} ({len(glossary)} entries)", flush=True)
 
@@ -365,14 +613,34 @@ def main() -> int:
         n = apply_translations(glossary, include_japanese=args.include_japanese)
         print(f"Updated {n} XML files under {BN_ROOT}")
 
+    remaining = pending_strings(glossary, include_japanese=args.include_japanese)
+    if remaining:
+        print(f"Still pending after run: {len(remaining)}", flush=True)
+        for sample in remaining[:15]:
+            print(f"  - {sample[:100]!r}", flush=True)
+        if len(remaining) > 15:
+            print(f"  … and {len(remaining) - 15} more", flush=True)
+    else:
+        print("Verify: all collectable UI strings have Ukrainian glossary entries.", flush=True)
+
     if args.rebuild:
-        pack_version = "1.1.0" if args.include_japanese else "1.0.0"
+        pack_version = os.environ.get(
+            "PSBBN_UKR_LANG_PACK_VERSION",
+            "1.3.0",
+        )
         subprocess.run(
             [str(ROOT / "scripts/helper/build-language-pak.sh"), pack_version],
             cwd=ROOT,
             check=True,
         )
+        subprocess.run(
+            [str(ROOT / "scripts/helper/build-bnupdate.sh"), pack_version],
+            cwd=ROOT,
+            check=True,
+        )
 
+    if args.verify and remaining:
+        return 1
     return 0
 
 

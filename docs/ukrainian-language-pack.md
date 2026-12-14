@@ -42,7 +42,7 @@ On **2026-09-08** CosmicScale posted a custom Cyrillic font pack for testing (sa
 ./scripts/helper/build-bnupdate.sh 1.2.0
 ```
 
-**Still waiting:** improved English translation pack — CosmicScale will ping when ready; rebase Ukrainian XML on that before final PR.
+**Unblocked (2026-12-11):** CosmicScale shipped improved English + [Language-Packs](https://github.com/CosmicScale/PSBBN-Definitive-Project-Language-Packs) (`eng/`). Rebase Ukrainian XML on that base before the final `bnupdate` / slim PR.
 
 ### Automated font build
 
@@ -97,22 +97,25 @@ No manual Extras step is required after a fresh Ukrainian install.
 ### Manual workspace setup
 
 ```bash
-# Installs FontForge if needed: sudo apt install fontforge
+# curl/wget + unzip; FontForge optional for SE font merge
 ./scripts/helper/setup-translation-workspace.sh
 ```
 
 This also runs font prep and builds the language pack tarball.
 
-This downloads:
+This pulls:
 
-- [PSBBN-translation-pack-v3.5.zip](https://github.com/user-attachments/files/26068990/PSBBN-translation-pack-v3.5.zip) — upstream translation sources
-- `language-pak-eng-v1.1.0.tar.gz` — reference partition layout
+- [PSBBN-Definitive-Project-Language-Packs](https://github.com/CosmicScale/PSBBN-Definitive-Project-Language-Packs) `eng/` — English XML/data base (v5.1 / open-bn)
+- [PSBBN-translation-pack-v5.1.zip](https://github.com/user-attachments/files/36220544/PSBBN-translation-pack-v5.1.zip) — image templates + example `bnupdate`
+- `language-pak-eng-v1.1.0.tar.gz` — reference `__linux.1` / `__linux.5` partition layout
 
 And creates:
 
 ```
 translations/
-  PSBBN_Ukrainian/     ← edit opt0/bn/ here (copy of PSBBN_English)
+  PSBBN_Ukrainian/     ← edit opt0/bn/ here (from Language-Packs eng/)
+  PSBBN-Definitive-Project-Language-Packs/
+  image-templates/
   reference/           ← __linux.1, __linux.4, __linux.5 from English pack
   output/              ← built tarballs
 ```
@@ -144,7 +147,7 @@ Work inside `translations/PSBBN_Ukrainian/opt0/bn/`.
 
 Also: [onboarding #603](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/603), [network bnupdate #515](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/515).
 
-**Upstream process (Aug 2026, #299):** auto-translate XML → native review → manual user-guide edit → UI spacing → images/textures → README (AI + native review). Wait for CosmicScale’s updated English / translation pack after @DWGW001’s English review before a full rebase.
+**Upstream process (#299):** auto-translate XML → native review → manual user-guide edit → UI spacing → images/textures → README (AI + native review). English v5.1 base is live; open-bn means binary `bn`/`player.so` hex edits are no longer required.
 
 ### 3. Build the language pack
 
@@ -207,15 +210,14 @@ To publish `language-pak-ukr`:
 
 ## Checklist before release
 
-- [x] Custom Cyrillic fonts (CosmicScale #641 `fonts.zip` SCE set) installed in workspace / pack v1.2.0 — **verify spacing on PS2**
+- [x] Custom Cyrillic fonts (CosmicScale #641 `fonts.zip` SCE set) installed in workspace / pack v1.3.0 — **verify spacing on PS2**
 - [ ] All primary channels translated (Game Collection, Music, Photo, Movie, Internet)
 - [ ] Guide + troubleshooting scenes checked for text overflow
 - [ ] `sysconf.xml` screen-size strings tested (`Повний екран` for full-screen mode)
 - [x] POPStarter / OPL Ukrainian assets present in this repo
-- [x] Aug-13 CosmicScale polish applied in workspace (`mailer` Advanced, `netconf` spacing/strings, `about.png` URL, Ukrainian `partitionA.png`) — rebase again when new English pack drops
+- [x] Rebase workspace on CosmicScale English v5.1 / Language-Packs `eng/` (2026-12-11)
 - [ ] Native review of auto-translated XML + manual user-guide pass (#299 process)
-- [ ] Rebase on CosmicScale improved English pack (he will announce on #641 / #299)
-- [ ] `language-pak-ukr-vX.Y.Z.tar.gz` installs cleanly via installer **and** Extras language change
+- [ ] `language-pak-ukr-v1.3.0.tar.gz` installs cleanly via installer **and** Extras language change
 - [ ] Version recorded in `OPL/version.txt` as `LANG = ukr` after install
 - [ ] `README-UKR.md` for CosmicScale slim PR list
 - [ ] Send CosmicScale a fresh `bnupdate.tar.gz` for Archive.org review when fonts + EN rebase look good on hardware
@@ -225,6 +227,7 @@ To publish `language-pak-ukr`:
 ## Useful upstream links
 
 - [Translation Pack + README (issue #299)](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/299)
+- [Language packs repo](https://github.com/CosmicScale/PSBBN-Definitive-Project-Language-Packs)
 - [bnupdate.tar.gz creation (#509)](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/509)
 - [Network-based translation testing (#515)](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/515)
 - [Translation onboarding (#603)](https://github.com/CosmicScale/PSBBN-Definitive-Project/issues/603)

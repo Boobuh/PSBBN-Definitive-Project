@@ -13,16 +13,17 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-VERSION="${1:-1.2.0}"
+VERSION="${1:-${PSBBN_UKR_LANG_PACK_VERSION:-1.3.0}}"
 SRC="${ROOT}/translations/PSBBN_Ukrainian"
 OUT_DIR="${ROOT}/translations/output"
 OUT="${OUT_DIR}/bnupdate-ukr-v${VERSION}.tar.gz"
 
-if [[ ! -d "${SRC}/opt0/bn" ]]; then
-  echo "[X] Missing ${SRC}/opt0/bn — run setup-translation-workspace.sh first." >&2
+if [[ ! -d "${SRC}/opt0/bn/script" ]]; then
+  echo "[X] Missing ${SRC}/opt0/bn/script — run setup-translation-workspace.sh first." >&2
   exit 1
 fi
 
+# open-bn packs may omit bn/modules binaries (v5.1+). Preserve modes when present.
 # Hungarian pack once failed to boot due to bn permissions (#524).
 chmod 755 "${SRC}/opt0/bn/bn" 2>/dev/null || true
 chmod 755 "${SRC}/opt0/bn/modules/player.so" 2>/dev/null || true
