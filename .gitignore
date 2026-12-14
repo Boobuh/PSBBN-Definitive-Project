@@ -77,4 +77,6 @@ media.cfg
 bnupdate.tar.gz
 path.cfg
 translations/*
-!translations/output/.cursor/
+!translations/output/
+!translations/output/.gitkeep
+.cursor/
