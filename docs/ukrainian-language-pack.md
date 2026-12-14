@@ -127,7 +127,7 @@ Work inside `translations/PSBBN_Ukrainian/opt0/bn/`.
 | Type | Location | Notes |
 |------|----------|-------|
 | XML UI strings | `script/**/*.xml` | Edit text in `label=`, `value=`, `< LINE >` blocks. Keep lines short — PSBBN shrinks long text. |
-| Guide | `script/guide/` | Many scene XML files + PNG screenshots |
+| Guide | `script/guide/`, `script/feegaguide/` | Many scene XML files + PNG screenshots. After XML MT, run `./scripts/helper/polish-guide-xml.py --apply` to join line-by-line MT into full paragraphs and rewrap (avoids PSBBN font shrink / cut-off). |
 | Textures | `data/tex/`, `script/**/texture/` | `.tm2` via [TM2Toolkit](https://github.com/CosmicScale/TM2Toolkit) |
 | Binaries | `bn`, `modules/player.so` | Hex-edit hardcoded strings (see upstream README) |
 | Keyboard help | `data/skb/tex/help/` | Use `swkb` templates from translation pack |
@@ -214,12 +214,13 @@ To publish `language-pak-ukr`:
 - [ ] All primary channels translated (Game Collection, Music, Photo, Movie, Internet)
 - [ ] Guide + troubleshooting scenes checked for text overflow
 - [ ] `sysconf.xml` screen-size strings tested (`Повний екран` for full-screen mode)
-- [x] POPStarter / OPL Ukrainian assets present in this repo
+- [x] POPStarter / OPL Ukrainian assets present in this repo (`lang_Ukrainian.lng` + `font_Ukrainian.ttf`)
 - [x] Rebase workspace on CosmicScale English v5.1 / Language-Packs `eng/` (2026-12-11)
-- [ ] Native review of auto-translated XML + manual user-guide pass (#299 process)
+- [x] User-guide / feega-guide paragraph polish (`polish-guide-xml.py` — join MT lines → wrap) — **still needs PS2 hardware check**
+- [ ] Native review of remaining channel XML (non-guide) + hardware overflow pass
 - [ ] `language-pak-ukr-v1.3.0.tar.gz` installs cleanly via installer **and** Extras language change
 - [ ] Version recorded in `OPL/version.txt` as `LANG = ukr` after install
-- [ ] `README-UKR.md` for CosmicScale slim PR list
+- [x] `README-UKR.md` for CosmicScale slim PR list
 - [ ] Send CosmicScale a fresh `bnupdate.tar.gz` for Archive.org review when fonts + EN rebase look good on hardware
 
 ---
