@@ -42,6 +42,7 @@ translations/output/*.tar.gz
 *.json
 !scripts/helper/ukrainian-psbbn-glossary.json
 !scripts/helper/ukrainian-guide-paragraphs.json
+!scripts/helper/ukrainian-image-text.json
 *.mp3
 *.m4a
 *.flac

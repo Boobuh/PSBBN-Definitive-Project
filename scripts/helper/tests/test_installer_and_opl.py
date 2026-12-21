@@ -144,5 +144,23 @@ class OplLngTests(unittest.TestCase):
         self.assertEqual(OPL.OUTPUT.read_text(encoding="utf-8"), OPL.render(base, src))
 
 
+class BuildScriptTests(unittest.TestCase):
+    def test_builds_default_to_the_pinned_pack_version(self):
+        # build-language-pak.sh without an argument once built v1.0.0, which the
+        # installers then ignored in favour of an older local pack.
+        for script in ("build-language-pak.sh", "build-bnupdate.sh"):
+            text = (HELPER / script).read_text(encoding="utf-8")
+            line = next(ln for ln in text.splitlines() if ln.startswith("VERSION="))
+            self.assertIn("UKR_PACK_VERSION", line, script)
+
+    def test_tooling_json_is_not_gitignored(self):
+        import subprocess
+
+        for name in ("ukrainian-psbbn-glossary.json", "ukrainian-guide-paragraphs.json",
+                     "ukrainian-image-text.json"):
+            res = subprocess.run(["git", "check-ignore", "-q", str(HELPER / name)], cwd=ROOT)
+            self.assertNotEqual(res.returncode, 0, f"{name} is gitignored")
+
+
 if __name__ == "__main__":
     unittest.main()

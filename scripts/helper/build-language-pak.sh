@@ -3,8 +3,8 @@
 # Build language-pak-ukr-vX.Y.Z.tar.gz for PSBBN Definitive Patch installers.
 #
 # Usage:
-#   ./scripts/helper/build-language-pak.sh [version]
-#   ./scripts/helper/build-language-pak.sh 1.0.0
+#   ./scripts/helper/build-language-pak.sh [version]   # default: scripts/helper/UKR_PACK_VERSION
+#   ./scripts/helper/build-language-pak.sh 1.4.0
 #
 # Environment:
 #   PSBBN_LANG          Language code (default: ukr)
@@ -16,7 +16,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LANG_CODE="${PSBBN_LANG:-ukr}"
-VERSION="${1:-1.0.0}"
+VERSION="${1:-${PSBBN_UKR_LANG_PACK_VERSION:-$(cat "${ROOT}/scripts/helper/UKR_PACK_VERSION")}}"
 SOURCE="${PSBBN_TRANSLATIONS:-${ROOT}/translations/PSBBN_Ukrainian}"
 REFERENCE="${PSBBN_REFERENCE:-${ROOT}/translations/reference}"
 OUTPUT_DIR="${PSBBN_OUTPUT_DIR:-${ROOT}/translations/output}"

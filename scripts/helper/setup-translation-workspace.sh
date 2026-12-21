@@ -125,6 +125,11 @@ echo "==> Applying committed Ukrainian glossaries (offline, no MT calls)..."
 "${ROOT}/scripts/helper/translate-psbbn-xml.py" --apply-only --include-japanese
 "${ROOT}/scripts/helper/polish-guide-xml.py" --apply --offline
 
+if [[ -d "${WORKSPACE}/image-templates/Images" ]]; then
+    echo "==> Rendering Ukrainian guide pictures and textures..."
+    python3 "${ROOT}/scripts/helper/render-ukrainian-images.py"
+fi
+
 echo "==> Building language-pak-ukr-v${UKR_VERSION}.tar.gz (lint-gated)..."
 "${ROOT}/scripts/helper/build-language-pak.sh" "${UKR_VERSION}"
 

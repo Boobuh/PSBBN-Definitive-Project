@@ -20,6 +20,8 @@ the rules are "a translation may change text, never structure":
   LEAK  no machine-translation debris (__PH0__, XYZ…XYZ, U+FFFD, quota text)
   FONT  every character used exists in the pack's fonts/SGR_SCE.PST
   TR    English text left untranslated (warning, summary only)
+  IMG   pictures other language packs localise are not still English (warning),
+        and every pack picture keeps English's format and size (error)
 
 Usage:
   lint-language-pack.py                          # workspace vs Language-Packs eng/
@@ -65,6 +67,9 @@ LINK_ID_RE = re.compile(r"ln_\d+$")
 WORD_RE = re.compile(r"[A-Za-z]{3,}")
 CYR_RE = re.compile(r"[\u0400-\u04FF]")
 LINK_ATTRS = ("href", "src")
+# Localised pictures that legitimately stay English (trademark notices, as in rus).
+IMG_KEEP_ENGLISH = {"script/system/texture/about.png"}
+IMG_SUFFIXES = (".png", ".tm2")
 # Fixed textarea lines may be this much wider than English's widest line.
 WIDTH_SLACK = 1.20
 
@@ -194,6 +199,39 @@ def font_cmaps(pack: Path) -> dict[str, set[int]] | None:
         except Exception:  # noqa: BLE001 - encrypted stock fonts are not inspectable
             cmaps[f.name] = set()
     return cmaps
+
+
+def picture_shape(path: Path) -> tuple[str, int, int] | None:
+    """(format, width, height) from a PNG IHDR or a TIM2 picture header."""
+    head = path.read_bytes()[:64]
+    if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+        return "png", int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+    if head[:4] == b"TIM2" and len(head) >= 64:
+        return "tim2", int.from_bytes(head[16 + 36:16 + 38], "little"), int.from_bytes(head[16 + 38:16 + 40], "little")
+    return None
+
+
+def lint_images(base: Path, pack: Path, report: Report) -> int:
+    """IMG checks. The localised set is what other packs next to base (rus, ger, …)
+    change compared with English, so no list has to be kept by hand."""
+    root = base.parent
+    others = [d for d in root.iterdir() if d.is_dir() and d != base and (d / "script").is_dir()] \
+        if root.is_dir() else []
+    pictures = sorted(p.relative_to(base) for p in base.rglob("*") if p.suffix.lower() in IMG_SUFFIXES)
+    checked = 0
+    for rel in pictures:
+        where, mine, eng = str(rel), pack / rel, base / rel
+        if not mine.exists():
+            continue
+        checked += 1
+        want, got = picture_shape(eng), picture_shape(mine)
+        if want and got != want:
+            report.error("IMG002", where, f"{got} but English is {want}")
+        localised = any((o / rel).exists() and (o / rel).read_bytes() != eng.read_bytes() for o in others)
+        if localised and where not in IMG_KEEP_ENGLISH and mine.read_bytes() == eng.read_bytes():
+            report.warn("IMG001", where, "still the English picture (other packs localise it); "
+                        "run scripts/helper/render-ukrainian-images.py")
+    return checked
 
 
 def lint(base: Path, pack: Path, report: Report, *, check_font: bool = True) -> dict[str, int]:
@@ -360,6 +398,8 @@ def lint(base: Path, pack: Path, report: Report, *, check_font: bool = True) -> 
                     used_chars[ch] += 1
                     char_where.setdefault(ch, where)
 
+    stats["pictures"] = lint_images(base, pack, report)
+
     if untranslated:
         report.warn("TR001", "pack", f"{untranslated} text attributes still identical to English (brands are fine)")
 
@@ -411,7 +451,7 @@ def main() -> int:
         print(
             f"\nLinted {stats['files']} scene files ({stats['parsed']} parsed), "
             f"{stats['links']} link targets, {stats['link_textareas']} link lists, "
-            f"{stats.get('glyphs_checked', 0)} distinct non-ASCII glyphs."
+            f"{stats.get('glyphs_checked', 0)} distinct non-ASCII glyphs, {stats.get('pictures', 0)} pictures."
         )
         print(f"Result: {report.n_errors} error(s), {report.n_warnings} warning(s).")
         failed = report.n_errors > 0 or (args.strict and report.n_warnings > 0)

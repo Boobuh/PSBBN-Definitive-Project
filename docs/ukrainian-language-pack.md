@@ -14,7 +14,7 @@ This fork adds Ukrainian to the **PSBBN Definitive Project installers** and buil
 | OPL | `scripts/assets/OPL/LNG/lang_Ukrainian.lng` + `font_Ukrainian.ttf` | Built from RiptOPL v1.0.8 labels (`build-opl-lng.py`) |
 | POPStarter | `scripts/assets/POPStarter/ukr/{man.xml,1.png,2.png}` | Done (IGR `.TM2` removed, as upstream did in `336c162`) |
 | **PSBBN console UI** | `language-pak-ukr-vX.Y.Z.tar.gz`, `bnupdate-ukr-vX.Y.Z.tar.gz` | Built locally; **not committed**, hosted on Archive.org by CosmicScale |
-| Console images / textures | 31 PNG/TM2 files (guide, mailer, keyboard help, about) | **Still English**, templates are in the v5.1 translation pack |
+| Console images / textures | 31 of 32 PNG/TM2 files (guide, mailer, keyboard help) | Rendered from the v5.1 templates by `render-ukrainian-images.py`; `about.png` stays English, as in Russian |
 
 The installers look for `language-pak-ukr-vX.Y.Z.tar.gz` on Archive.org and **prefer a local copy in
 `scripts/assets/`** when it is the same version or newer. That is how this fork installs Ukrainian until
@@ -71,6 +71,7 @@ Translations live in committed glossaries, never in the generated XML:
 | Guide / feega-guide paragraphs | `polish-guide-xml.py --apply --offline` | `ukrainian-guide-paragraphs.json` |
 | OPL language file | `build-opl-lng.py` | `opl/Ukrainian.yml` (RiptOPL format) |
 | README anchors | `sync-readme-anchors.py README-UKR.md` | `README.md` headings |
+| Guide pictures and textures | `render-ukrainian-images.py` | `ukrainian-image-text.json` |
 
 `translate-psbbn-xml.py` without `--apply-only` machine-translates new strings into the glossary; its
 audit refuses to write a glossary with broken placeholders, MT debris (`XYZ…XYZ`, `__PH0__`), split
@@ -81,6 +82,30 @@ apostrophes or half-English text unless you pass `--force`.
 - link lists (`<LINK id="ln_N">` → N-th `<LINE>`) are translated line by line, so every link still opens the right line
 - lists with per-item heights (`TEXTAREA value="4;3;3;…"`) keep each item's line count
 - fixed boxes (`scrollbar="false"`) are wrapped to the English width; if Ukrainian still does not fit, the box gets a scrollbar (the fix Russian uses)
+
+### Pictures and textures
+
+`render-ukrainian-images.py` writes the 31 language-specific pictures into the pack (it needs
+`translations/image-templates/` from the v5.1 translation pack; setup and `ci-check.sh --pack` run it
+when the templates are there). For each picture it:
+
+- starts from the English picture, so icons, borders and the circle/cross variants stay exactly as shipped
+- erases each English text layer (template background for guide PNGs; the bar's own colour for textures)
+- draws the Ukrainian text with the template layer's font, size, colour, spacing and alignment.
+  Labels that English centred by hand in a table cell are centred again. Text shrinks (to 75 % at most)
+  only where a border, a leader line or another label is in the way, and multi-line legends are re-wrapped
+- saves a 256-colour PNG, or a `.tm2` that keeps the English headers and palette
+
+Text is in `ukrainian-image-text.json` (English → Ukrainian, `\n` = line break, leading spaces leave room
+for a button glyph). Per-picture fixes (variants, colours, one-off wording) are the `JOBS` options at the top
+of the script. A missing translation, or text that still does not fit, fails the run.
+
+```bash
+./scripts/helper/render-ukrainian-images.py --list            # every English string, its room, centred or not
+./scripts/helper/render-ukrainian-images.py --preview /tmp/p  # English|Ukrainian side by side per picture
+```
+
+Fonts: Arial (macOS) or Liberation Sans (`fonts-liberation`), which has the same metrics.
 
 ### Build the console pack
 
@@ -129,10 +154,11 @@ Run them all with `scripts/helper/ci-check.sh [--pack]`; CI runs the same script
 
 | Tool | What it catches |
 |------|-----------------|
-| `lint-language-pack.py <dir or tarball>` | XML that does not parse (Ukrainian `'` inside `value='…'`, bare `&`), changed hrefs/ids/structure vs English, missing link targets, link lists whose line count or shape differs from English, fixed boxes that overflow, lost placeholders (`%s`, `&btn_enter;`, `@@FONT@@`), MT debris, untranslated or half-English text, glyphs missing from `SGR_SCE.PST`, macOS `._*` files |
+| `lint-language-pack.py <dir or tarball>` | XML that does not parse (Ukrainian `'` inside `value='…'`, bare `&`), changed hrefs/ids/structure vs English, missing link targets, link lists whose line count or shape differs from English, fixed boxes that overflow, lost placeholders (`%s`, `&btn_enter;`, `@@FONT@@`), MT debris, untranslated or half-English text, glyphs missing from `SGR_SCE.PST`, macOS `._*` files, pictures that other packs localise but are still English (`IMG001`) or have changed format/size (`IMG002`) |
 | `lint-installer-lang.py --lang ukr` | `ukr.txt` keys/order/variables/URLs vs `eng.txt`, changelog layout, launcher block and locale switch, README anchors and images, `] (` broken links, links that exist only in the translation, installer wiring (every script Russian touches) |
 | `build-opl-lng.py --check` | `lang_Ukrainian.lng` out of date with `opl/Ukrainian.yml`, labels missing from RiptOPL v1.0.8, printf placeholders, indentation, font coverage |
 | `sync-readme-anchors.py README-UKR.md --check` | README sections without an English anchor |
+| `render-ukrainian-images.py` | a picture string without a translation, or Ukrainian text that does not fit its table cell or runs into a border or label |
 | `python3 -m unittest discover -s scripts/helper/tests` | 40 regression tests, one per bug found in review |
 
 Broken links inherited from `README.md` itself are reported as warnings, not errors.
@@ -170,9 +196,9 @@ The slim PR ([#755](https://github.com/CosmicScale/PSBBN-Definitive-Project/pull
 - [x] `lang_Ukrainian.lng` built from RiptOPL v1.0.8 labels (1153/1346 translated; 109 of the rest are RetroAchievements-only)
 - [x] POPStarter IGR `.TM2` removed
 - [x] Installer wiring for `ukr` (patch locale, installers, Extras menu, `CHANGE_LANGUAGE_19`)
-- [ ] Console images / textures translated (31 files: guide PNGs, mailer and keyboard-help `.tm2`, `about.png`, `feegaicon.png`)
+- [x] Console images / textures translated (31 files: guide PNGs, `feegaicon.png`, mailer and keyboard-help `.tm2`; `about.png` keeps its English trademark notices, as Russian does)
 - [ ] Native review of channel XML and the 193 English-fallback OPL strings
-- [ ] Hardware pass: spacing with the new font, guide boxes, `sysconf.xml` "Повний екран"
+- [ ] Hardware pass: spacing with the new font, guide boxes, `sysconf.xml` "Повний екран", mailer and on-screen keyboard textures
 - [ ] Installs cleanly via installer **and** Extras language change; `LANG = ukr` in `OPL/version.txt`
 - [ ] Send CosmicScale `bnupdate-ukr-v1.4.0.tar.gz` for Archive.org review
 

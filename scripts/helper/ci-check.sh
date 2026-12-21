@@ -45,6 +45,12 @@ fi
 echo "==> Applying committed glossaries (offline)"
 python3 "${HELPER}/translate-psbbn-xml.py" --apply-only --include-japanese
 python3 "${HELPER}/polish-guide-xml.py" --apply --offline
+if [[ -d "${WS}/image-templates/Images" ]]; then
+    echo "==> Rendering pictures (templates present)"
+    python3 "${HELPER}/render-ukrainian-images.py"
+else
+    echo "==> Pictures not rendered: no translations/image-templates (setup-translation-workspace.sh)"
+fi
 
 echo "==> Console pack lint"
 python3 "${HELPER}/lint-language-pack.py" "${BN}"
