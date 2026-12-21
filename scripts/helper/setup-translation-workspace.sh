@@ -16,7 +16,7 @@ SOURCE_ZIP="${WORKSPACE}/PSBBN-translation-pack-v5.1.zip"
 TRANSLATION_PACK_URL="https://github.com/user-attachments/files/36220544/PSBBN-translation-pack-v5.1.zip"
 ARCHIVE_URL="https://archive.org/download/psbbn-definitive-patch-v4.1"
 REFERENCE_TAR="${WORKSPACE}/reference/language-pak-eng-v1.1.0.tar.gz"
-UKR_VERSION="${PSBBN_UKR_LANG_PACK_VERSION:-1.3.0}"
+UKR_VERSION="${PSBBN_UKR_LANG_PACK_VERSION:-$(cat "${ROOT}/scripts/helper/UKR_PACK_VERSION")}"
 
 download() {
     local url="$1" dest="$2"
@@ -121,7 +121,11 @@ echo "==> Extracting reference partitions..."
 rm -rf "${WORKSPACE}/reference/__linux.1" "${WORKSPACE}/reference/__linux.4" "${WORKSPACE}/reference/__linux.5"
 tar xzf "${REFERENCE_TAR}" -C "${WORKSPACE}/reference"
 
-echo "==> Building language-pak-ukr-v${UKR_VERSION}.tar.gz (English base + fonts; translate next)..."
+echo "==> Applying committed Ukrainian glossaries (offline, no MT calls)..."
+"${ROOT}/scripts/helper/translate-psbbn-xml.py" --apply-only --include-japanese
+"${ROOT}/scripts/helper/polish-guide-xml.py" --apply --offline
+
+echo "==> Building language-pak-ukr-v${UKR_VERSION}.tar.gz (lint-gated)..."
 "${ROOT}/scripts/helper/build-language-pak.sh" "${UKR_VERSION}"
 
 cat <<EOF
@@ -145,8 +149,11 @@ Workspace ready (English v5.1 / Language-Packs base):
     ${ROOT}/scripts/assets/language-pak-ukr-v${UKR_VERSION}.tar.gz
 
 Next steps:
-  1. ./scripts/helper/translate-psbbn-xml.py --apply --include-japanese --rebuild
-  2. ./scripts/helper/build-bnupdate.sh ${UKR_VERSION}
-  3. Hardware QA, then send CosmicScale bnupdate-ukr for #641 review
+  1. Edit glossaries (scripts/helper/ukrainian-*.json) or XML, then re-apply:
+       ./scripts/helper/translate-psbbn-xml.py --apply-only --include-japanese
+       ./scripts/helper/polish-guide-xml.py --apply
+  2. ./scripts/helper/lint-language-pack.py          (must pass)
+  3. ./scripts/helper/build-bnupdate.sh ${UKR_VERSION}  (lint-gated)
+  4. Hardware QA, then send CosmicScale bnupdate-ukr for #641 review
 
 EOF

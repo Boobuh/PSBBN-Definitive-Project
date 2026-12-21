@@ -6,13 +6,13 @@
 # Usage: ./scripts/helper/ensure-ukrainian-language-pak.sh
 #
 # Environment:
-#   PSBBN_UKR_LANG_PACK_VERSION  Pack semver (default: 1.3.0 — English v5.1 rebase)
+#   PSBBN_UKR_LANG_PACK_VERSION  Pack semver (default: scripts/helper/UKR_PACK_VERSION)
 #   PSBBN_UKR_FORCE_REBUILD      Set to 1 to rebuild even when assets exist
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-VERSION="${PSBBN_UKR_LANG_PACK_VERSION:-1.3.0}"
+VERSION="${PSBBN_UKR_LANG_PACK_VERSION:-$(cat "${ROOT}/scripts/helper/UKR_PACK_VERSION")}"
 ASSETS_DIR="${ROOT}/scripts/assets"
 WORKSPACE="${ROOT}/translations/PSBBN_Ukrainian"
 REFERENCE="${ROOT}/translations/reference/__linux.4/bn"
@@ -20,7 +20,7 @@ FONTS_DIR="${WORKSPACE}/opt0/bn/fonts"
 TARGET="${ASSETS_DIR}/language-pak-ukr-v${VERSION}.tar.gz"
 
 fonts_ready() {
-    [[ -d "${FONTS_DIR}" ]] && compgen -G "${FONTS_DIR}/*.PST" >/dev/null
+    [[ -s "${FONTS_DIR}/SGR_SCE.PST" ]]
 }
 
 workspace_ready() {
@@ -32,9 +32,9 @@ latest_asset() {
 }
 
 if [[ "${PSBBN_UKR_FORCE_REBUILD:-0}" != "1" ]]; then
-    existing="$(latest_asset || true)"
-    if [[ -n "${existing}" && -f "${existing}" && "$(fonts_ready && echo yes)" == "yes" ]]; then
-        echo "[✓] Ukrainian language pack ready: $(basename "${existing}")"
+    # Only the current version counts: older packs (e.g. v1.3.0) failed lint.
+    if [[ -f "${TARGET}" ]] && fonts_ready; then
+        echo "[✓] Ukrainian language pack ready: $(basename "${TARGET}")"
         exit 0
     fi
 fi
@@ -47,7 +47,11 @@ elif ! fonts_ready; then
     "${ROOT}/scripts/helper/prepare-ukrainian-fonts.sh"
 fi
 
-echo "==> Building Ukrainian language pack v${VERSION}..."
+echo "==> Applying committed Ukrainian glossaries (offline)..."
+"${ROOT}/scripts/helper/translate-psbbn-xml.py" --apply-only --include-japanese
+"${ROOT}/scripts/helper/polish-guide-xml.py" --apply --offline
+
+echo "==> Building Ukrainian language pack v${VERSION} (lint-gated)..."
 "${ROOT}/scripts/helper/build-language-pak.sh" "${VERSION}"
 
 if [[ -f "${TARGET}" ]]; then

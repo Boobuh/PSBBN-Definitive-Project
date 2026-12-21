@@ -79,18 +79,38 @@ for part in __linux.1 __linux.5; do
 done
 
 # Carry over any extra __linux.4 assets missing from opt0-only translation trees.
+# (Portable: BSD find on macOS has no -printf.)
 while IFS= read -r -d '' rel; do
+    rel="${rel#./}"
     src="${REFERENCE}/__linux.4/${rel}"
     dst="${STAGING}/__linux.4/${rel}"
     if [[ ! -e "${dst}" ]]; then
         mkdir -p "$(dirname "${dst}")"
         cp -a "${src}" "${dst}"
     fi
-done < <(find "${REFERENCE}/__linux.4" -type f ! -path '*/bn/*' -printf '%P\0' 2>/dev/null || true)
+done < <(cd "${REFERENCE}/__linux.4" && find . -type f ! -path './bn/*' -print0 2>/dev/null || true)
+
+# Never ship macOS/Windows metadata to the PS2.
+find "${STAGING}" \( -name '._*' -o -name '.DS_Store' -o -name 'Thumbs.db' \) -type f -delete
+
+echo "==> Linting staged pack against English base..."
+if ! python3 "${ROOT}/scripts/helper/lint-language-pack.py" "${STAGING}/__linux.4/bn"; then
+    if [[ "${PSBBN_SKIP_LINT:-0}" == "1" ]]; then
+        echo "[!] PSBBN_SKIP_LINT=1: building a pack that FAILED lint. Do not distribute it." >&2
+    else
+        echo "[X] Lint failed; not building ${OUTPUT_NAME}. Fix the errors above." >&2
+        exit 1
+    fi
+fi
 
 mkdir -p "${OUTPUT_DIR}"
-tar -C "${STAGING}" -czvpf "${OUTPUT_PATH}" __linux.1 __linux.4 __linux.5 2>/dev/null \
-    || tar -C "${STAGING}" -czvpf "${OUTPUT_PATH}" __linux.4
+parts=()
+for part in __linux.1 __linux.4 __linux.5; do
+    [[ -d "${STAGING}/${part}" ]] && parts+=("${part}")
+done
+# COPYFILE_DISABLE stops macOS tar from adding ._* AppleDouble files.
+COPYFILE_DISABLE=1 tar -C "${STAGING}" --exclude='._*' --exclude='.DS_Store' \
+    -czpf "${OUTPUT_PATH}" "${parts[@]}"
 
 echo
 echo "[✓] Built ${OUTPUT_PATH}"

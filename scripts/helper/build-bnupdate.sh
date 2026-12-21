@@ -13,7 +13,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-VERSION="${1:-${PSBBN_UKR_LANG_PACK_VERSION:-1.3.0}}"
+VERSION="${1:-${PSBBN_UKR_LANG_PACK_VERSION:-$(cat "${ROOT}/scripts/helper/UKR_PACK_VERSION")}}"
 SRC="${ROOT}/translations/PSBBN_Ukrainian"
 OUT_DIR="${ROOT}/translations/output"
 OUT="${OUT_DIR}/bnupdate-ukr-v${VERSION}.tar.gz"
@@ -28,12 +28,30 @@ fi
 chmod 755 "${SRC}/opt0/bn/bn" 2>/dev/null || true
 chmod 755 "${SRC}/opt0/bn/modules/player.so" 2>/dev/null || true
 
+echo "==> Linting ${SRC}/opt0/bn against English base..."
+if ! python3 "${ROOT}/scripts/helper/lint-language-pack.py" "${SRC}/opt0/bn"; then
+  if [[ "${PSBBN_SKIP_LINT:-0}" == "1" ]]; then
+    echo "[!] PSBBN_SKIP_LINT=1: building a bnupdate that FAILED lint. Do not send it for review." >&2
+  else
+    echo "[X] Lint failed; not building bnupdate. Fix the errors above." >&2
+    exit 1
+  fi
+fi
+
 mkdir -p "${OUT_DIR}"
 # Parent of opt0 so archive root is ./opt0/...
+# COPYFILE_DISABLE stops macOS tar from adding ._* AppleDouble files.
 (
   cd "${SRC}"
-  tar --format=ustar -czf "${OUT}" opt0
+  COPYFILE_DISABLE=1 tar --format=ustar --exclude='._*' --exclude='.DS_Store' -czf "${OUT}" opt0
 )
+
+# Re-lint the archive itself: catches anything tar added.
+if ! python3 "${ROOT}/scripts/helper/lint-language-pack.py" "${OUT}" >/dev/null; then
+  echo "[X] Built archive fails lint (see: lint-language-pack.py ${OUT}); removing it." >&2
+  rm -f "${OUT}"
+  exit 1
+fi
 
 echo "[✓] Built ${OUT}"
 echo "    $(tar -tzf "${OUT}" | wc -l) entries, $(du -h "${OUT}" | cut -f1)"

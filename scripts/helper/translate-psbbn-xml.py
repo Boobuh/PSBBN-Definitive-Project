@@ -25,17 +25,37 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from psbbn_xmlutil import (  # noqa: E402
+    CJK_RE,
+    LEAK_RE,
+    english_run,
+    escape_text,
+    format_attr,
+    placeholder_problem,
+)
+
 ROOT = Path(__file__).resolve().parents[2]
 BN_ROOT = ROOT / "translations" / "PSBBN_Ukrainian" / "opt0" / "bn"
 GLOSSARY_PATH = ROOT / "scripts" / "helper" / "ukrainian-psbbn-glossary.json"
 
-ATTR_PATTERNS = [
-    re.compile(r'(\bvalue\s*=\s*")([^"]*)(")'),
-    re.compile(r"(\bvalue\s*=\s*')([^']*)(')"),
-    re.compile(r'(\blabel\s*=\s*")([^"]*)(")'),
-    re.compile(r"(\blabel\s*=\s*')([^']*)(')"),
-]
+# User-visible text attributes (see psbbn_xmlutil.TEXT_ATTRS): value/label,
+# <ACTION close=…> and <pad_help circle/cross/triangle/square=…> button hints.
+# Group 2 = double-quoted body, group 3 = single-quoted body.
+ATTR_RE = re.compile(
+    r"""(\b(?:value|label|close|circle|cross|triangle|square)\s*=\s*)"""
+    r"""(?:"([^"]*)"|'([^']*)')"""
+)
 LINE_PATTERN = re.compile(r"(<LINE[^>]*>)([^<]+)(</LINE>)")
+# Guide scene textareas are rebuilt from English by polish-guide-xml.py
+# (paragraph flow + link-safe layout). Translating their <LINE>s here would
+# re-translate polished Ukrainian wrap fragments, so leave them alone.
+POLISH_OWNED = ("guide/scene/", "feegaguide/scene/")
+
+
+def polish_owned(path: Path) -> bool:
+    rel = path.relative_to(BN_ROOT / "script").as_posix() if (BN_ROOT / "script") in path.parents else ""
+    return rel.startswith(POLISH_OWNED)
 
 JP_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 CY_RE = re.compile(r"[\u0400-\u04FF]")
@@ -62,7 +82,14 @@ SEED: dict[str, str] = {
     "Cancel": "Скасувати",
     "Abort": "Перервати",
     "Back": "Назад",
-    "Enter": "Enter",
+    # Button hints: mirror the shipped Russian pack (Ввод/Назад/Закрыть).
+    "Enter": "Ввід",
+    "Close": "Закрити",
+    "Details": "Подробиці",
+    "Left-Handed": "Для лівої руки",
+    # Company names stay English (also protects them from the EN→EN scrub).
+    "Sony Computer Entertainment Inc.": "Sony Computer Entertainment Inc.",
+    "Right-Handed": "Для правої руки",
     "Options": "Параметри",
     "Option": "Параметри",
     "Delete": "Видалити",
@@ -101,7 +128,7 @@ SEED: dict[str, str] = {
     "Confirm/Change": "Переглянути/Змінити",
     "Music Channel": "Музичний канал",
     "Movie Channel": "Відеоканал",
-    "Photo Channel": "Фото канал",
+    "Photo Channel": "Фотоканал",
     "Internet Channel": "Інтернет-канал",
     "Internet Service Provider": "Провайдер інтернет-послуг",
     "PlayStation®BB Guide": "Посібник PlayStation®BB",
@@ -147,8 +174,12 @@ def is_brand_or_abbrev(text: str) -> bool:
     words = re.findall(r"[A-Za-z0-9]+", stripped)
     if not words:
         return False
-    # Short abbreviation phrases: each token ≤5 chars, ≤3 tokens.
-    if len(words) <= 3 and all(len(w) <= 5 for w in words):
+    # Short abbreviation phrases (≤3 tokens of ≤5 chars) only if every token
+    # looks like an abbreviation: "PS2", "DVD", "SCEJ". Ordinary short words
+    # ("Back", "Enter", "Close", "Name") are UI text and must be translated.
+    if len(words) <= 3 and all(
+        len(w) <= 5 and (w.isupper() or any(c.isdigit() for c in w)) for w in words
+    ):
         return True
     letters = [c for c in stripped if c.isalpha()]
     if letters and sum(1 for c in letters if c.isupper()) >= 0.7 * len(letters):
@@ -200,6 +231,9 @@ def should_translate(text: str, *, include_japanese: bool = False) -> bool:
     if text.startswith("#"):
         return False
     stripped = text.strip()
+    # Reviewed terminology always applies (covers short words like Yes/No).
+    if stripped in SEED and SEED[stripped] != stripped:
+        return True
     if URL_RE.search(stripped):
         return False
     # Parenthetical / padded URLs, or strings that are mostly a URL.
@@ -420,10 +454,22 @@ def translate_remote(text: str, src: str = "en", dest: str = "uk") -> str:
         delay = _wait_for_quota(delay, reason=reason)
 
 
+def pack_version() -> str:
+    """Pack semver: $PSBBN_UKR_LANG_PACK_VERSION or scripts/helper/UKR_PACK_VERSION."""
+    return os.environ.get("PSBBN_UKR_LANG_PACK_VERSION") or (
+        ROOT / "scripts" / "helper" / "UKR_PACK_VERSION"
+    ).read_text(encoding="utf-8").strip()
+
+
+pack_version_default = pack_version
+
+
 def load_glossary() -> dict[str, str]:
-    glossary = dict(SEED)
+    glossary: dict[str, str] = {}
     if GLOSSARY_PATH.exists():
         glossary.update(json.loads(GLOSSARY_PATH.read_text(encoding="utf-8")))
+    # SEED is reviewed terminology: it always wins over cached MT output.
+    glossary.update(SEED)
     return glossary
 
 
@@ -490,10 +536,12 @@ def collect_strings(*, include_japanese: bool = False) -> set[str]:
     found: set[str] = set()
     for path in BN_ROOT.rglob("*.xml"):
         content = path.read_text(encoding="utf-8", errors="replace")
-        for pat in ATTR_PATTERNS:
-            for m in pat.finditer(content):
-                if should_translate(m.group(2), include_japanese=include_japanese):
-                    found.add(m.group(2))
+        for m in ATTR_RE.finditer(content):
+            value = m.group(2) if m.group(2) is not None else m.group(3)
+            if should_translate(value, include_japanese=include_japanese):
+                found.add(value)
+        if polish_owned(path):
+            continue
         for m in LINE_PATTERN.finditer(content):
             if should_translate(m.group(2), include_japanese=include_japanese):
                 found.add(m.group(2))
@@ -517,15 +565,18 @@ def apply_translations(glossary: dict[str, str], *, include_japanese: bool = Fal
         content = original
 
         def attr_repl(match: re.Match[str]) -> str:
-            prefix, value, suffix = match.group(1), match.group(2), match.group(3)
+            prefix = match.group(1)
+            dq = match.group(2) is not None
+            value = match.group(2) if dq else match.group(3)
             if not should_translate(value, include_japanese=include_japanese):
                 return match.group(0)
             if not glossary_has_translation(glossary, value):
                 return match.group(0)
-            return prefix + glossary[value] + suffix
+            # Escape for the delimiter: Ukrainian apostrophes (Ім'я) and bare
+            # "&" used to break 25 files (CosmicScale review, #641).
+            return format_attr(prefix, glossary[value], '"' if dq else "'")
 
-        for pat in ATTR_PATTERNS:
-            content = pat.sub(attr_repl, content)
+        content = ATTR_RE.sub(attr_repl, content)
 
         def line_repl(match: re.Match[str]) -> str:
             open_tag, value, close_tag = match.group(1), match.group(2), match.group(3)
@@ -533,14 +584,51 @@ def apply_translations(glossary: dict[str, str], *, include_japanese: bool = Fal
                 return match.group(0)
             if not glossary_has_translation(glossary, value):
                 return match.group(0)
-            return open_tag + glossary[value] + close_tag
+            return open_tag + escape_text(glossary[value]) + close_tag
 
-        content = LINE_PATTERN.sub(line_repl, content)
+        if not polish_owned(path):
+            content = LINE_PATTERN.sub(line_repl, content)
 
         if content != original:
             path.write_text(content, encoding="utf-8")
             changed_files += 1
     return changed_files
+
+
+# "з’ єднатися", "Прив&apos; язки": MT split a word at the apostrophe.
+SPLIT_APOSTROPHE_RE = re.compile(r"[а-яіїєґА-ЯІЇЄҐ](?:'|’|ʼ|&apos;)\s+[а-яіїєґ]")
+
+
+def audit_glossary(glossary: dict[str, str]) -> list[str]:
+    """Return human-readable problems with glossary entries.
+
+    Catches machine-translation damage before it is written to XML:
+    lost/added placeholders (%s, &btn_enter;, @@IMG…@@), leaked masking
+    tokens, a stray "&" the source never had, empty results, and English
+    sources that came back with CJK text.
+    """
+    problems: list[str] = []
+    for src, dst in glossary.items():
+        if src == dst:
+            continue
+        if src.strip() and not dst.strip():
+            problems.append(f"empty translation: {src[:70]!r}")
+            continue
+        problem = placeholder_problem(src, dst)
+        if problem:
+            problems.append(f"placeholder {problem}: {src[:60]!r} -> {dst[:60]!r}")
+        if LEAK_RE.search(dst):
+            problems.append(f"leaked token: {src[:60]!r} -> {dst[:60]!r}")
+        if "&" in dst and "&" not in src:
+            problems.append(f"stray '&': {src[:60]!r} -> {dst[:60]!r}")
+        run = english_run(dst) if CY_RE.search(dst) else None
+        if run:
+            problems.append(f"partly untranslated ({run[:40]!r}): {src[:50]!r}")
+        if SPLIT_APOSTROPHE_RE.search(dst):
+            problems.append(f"word split at apostrophe: {src[:60]!r} -> {dst[:60]!r}")
+        if CJK_RE.search(dst) and not CJK_RE.search(src):
+            problems.append(f"CJK in translation: {src[:60]!r} -> {dst[:60]!r}")
+    return problems
 
 
 def verify_translations(*, include_japanese: bool = False) -> list[str]:
@@ -573,6 +661,11 @@ def main() -> int:
         "--verify",
         action="store_true",
         help="After work, require zero pending translatable strings (exit 1 if any remain)",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Write XML even if the glossary audit finds problems",
     )
     args = parser.parse_args()
 
@@ -609,6 +702,15 @@ def main() -> int:
         save_glossary(glossary)
         print(f"Glossary saved: {GLOSSARY_PATH} ({len(glossary)} entries)", flush=True)
 
+    problems = audit_glossary(glossary)
+    if problems:
+        print(f"Glossary audit: {len(problems)} problem(s)", flush=True)
+        for line in problems[:40]:
+            print(f"  ! {line}", flush=True)
+        if (args.apply or args.apply_only) and not args.force:
+            print("Refusing to write XML. Fix the glossary (or pass --force).", flush=True)
+            return 1
+
     if args.apply or args.apply_only:
         n = apply_translations(glossary, include_japanese=args.include_japanese)
         print(f"Updated {n} XML files under {BN_ROOT}")
@@ -624,10 +726,7 @@ def main() -> int:
         print("Verify: all collectable UI strings have Ukrainian glossary entries.", flush=True)
 
     if args.rebuild:
-        pack_version = os.environ.get(
-            "PSBBN_UKR_LANG_PACK_VERSION",
-            "1.3.0",
-        )
+        pack_version = pack_version_default()
         subprocess.run(
             [str(ROOT / "scripts/helper/build-language-pak.sh"), pack_version],
             cwd=ROOT,
