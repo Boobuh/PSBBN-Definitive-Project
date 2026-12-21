@@ -19,7 +19,9 @@ the rules are "a translation may change text, never structure":
   PH    placeholders (%s, %d, &btn_enter;, @@IMG…@@, @@FONT…@@) survive
   LEAK  no machine-translation debris (__PH0__, XYZ…XYZ, U+FFFD, quota text)
   FONT  every character used exists in the pack's fonts/SGR_SCE.PST
-  TR    English text left untranslated (warning, summary only)
+  TR    English text left untranslated (warning, summary only); TR003 lists
+        each <TEXT> value still English that the Russian pack (the template
+        language for new translations) localises
   IMG   pictures other language packs localise are not still English (warning),
         and every pack picture keeps English's format and size (error)
 
@@ -201,6 +203,40 @@ def font_cmaps(pack: Path) -> dict[str, set[int]] | None:
     return cmaps
 
 
+TEXT_VALUE_RE = re.compile(r"""<TEXT\s+id="([^"]+)"\s+value=(["'])(.*?)\2""")
+# Values Ukrainian deliberately keeps in English although Russian changes them.
+KEEP_ENGLISH_VALUES = {"OK", "PocketStation®/"}
+
+
+def sibling_packs(base: Path) -> list[Path]:
+    root = base.parent
+    return [d for d in sorted(root.iterdir()) if d.is_dir() and d != base and (d / "script").is_dir()] \
+        if root.is_dir() else []
+
+
+def lint_kept_english(base: Path, pack: Path, report: Report) -> None:
+    """TR003: short UI words are never machine-translated, so 'To', 'On', 'All' once
+    stayed English. Anything the Russian pack next to base localises must be
+    localised here too (Japanese differs everywhere, so it is no guide)."""
+    def values(path: Path) -> dict[str, str]:
+        if not path.exists():
+            return {}
+        return {m.group(1): m.group(3) for m in TEXT_VALUE_RE.finditer(path.read_text("utf-8", "replace"))}
+
+    others = [o for o in sibling_packs(base) if o.name == "rus"]
+    if not others or pack.resolve() == (others[0]).resolve():
+        return
+    for bpath in sorted((base / "script").rglob("*.xml")):
+        rel = bpath.relative_to(base)
+        eng, mine = values(bpath), values(pack / rel)
+        theirs = [values(o / rel) for o in others]
+        for key, text in eng.items():
+            if mine.get(key) != text or text in KEEP_ENGLISH_VALUES or not re.search(r"[A-Za-z]{2,}", text):
+                continue
+            if any(t.get(key, text) != text for t in theirs):
+                report.warn("TR003", f"{rel.relative_to('script')}:{key}", f"still English {text!r} (Russian localises it)")
+
+
 def picture_shape(path: Path) -> tuple[str, int, int] | None:
     """(format, width, height) from a PNG IHDR or a TIM2 picture header."""
     head = path.read_bytes()[:64]
@@ -214,9 +250,7 @@ def picture_shape(path: Path) -> tuple[str, int, int] | None:
 def lint_images(base: Path, pack: Path, report: Report) -> int:
     """IMG checks. The localised set is what other packs next to base (rus, ger, …)
     change compared with English, so no list has to be kept by hand."""
-    root = base.parent
-    others = [d for d in root.iterdir() if d.is_dir() and d != base and (d / "script").is_dir()] \
-        if root.is_dir() else []
+    others = sibling_packs(base)
     pictures = sorted(p.relative_to(base) for p in base.rglob("*") if p.suffix.lower() in IMG_SUFFIXES)
     checked = 0
     for rel in pictures:
@@ -399,6 +433,7 @@ def lint(base: Path, pack: Path, report: Report, *, check_font: bool = True) -> 
                     char_where.setdefault(ch, where)
 
     stats["pictures"] = lint_images(base, pack, report)
+    lint_kept_english(base, pack, report)
 
     if untranslated:
         report.warn("TR001", "pack", f"{untranslated} text attributes still identical to English (brands are fine)")

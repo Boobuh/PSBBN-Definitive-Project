@@ -73,6 +73,8 @@ Translations live in committed glossaries, never in the generated XML:
 | README anchors | `sync-readme-anchors.py README-UKR.md` | `README.md` headings |
 | Guide pictures and textures | `render-ukrainian-images.py` | `ukrainian-image-text.json` |
 
+Words under four letters are never machine-translated: pin them in `SEED` at the top of `translate-psbbn-xml.py` (the `TR003` lint lists any that Russian localises). Messages PSBBN marks with a leading `#` are translated without the mark, which is kept.
+
 `translate-psbbn-xml.py` without `--apply-only` machine-translates new strings into the glossary; its
 audit refuses to write a glossary with broken placeholders, MT debris (`XYZ…XYZ`, `__PH0__`), split
 apostrophes or half-English text unless you pass `--force`.
@@ -154,7 +156,7 @@ Run them all with `scripts/helper/ci-check.sh [--pack]`; CI runs the same script
 
 | Tool | What it catches |
 |------|-----------------|
-| `lint-language-pack.py <dir or tarball>` | XML that does not parse (Ukrainian `'` inside `value='…'`, bare `&`), changed hrefs/ids/structure vs English, missing link targets, link lists whose line count or shape differs from English, fixed boxes that overflow, lost placeholders (`%s`, `&btn_enter;`, `@@FONT@@`), MT debris, untranslated or half-English text, glyphs missing from `SGR_SCE.PST`, macOS `._*` files, pictures that other packs localise but are still English (`IMG001`) or have changed format/size (`IMG002`) |
+| `lint-language-pack.py <dir or tarball>` | XML that does not parse (Ukrainian `'` inside `value='…'`, bare `&`), changed hrefs/ids/structure vs English, missing link targets, link lists whose line count or shape differs from English, fixed boxes that overflow, lost placeholders (`%s`, `&btn_enter;`, `@@FONT@@`), MT debris, untranslated or half-English text, values still English that Russian localises (`TR003`: short words like To/On/All and `#`-marked messages), glyphs missing from `SGR_SCE.PST`, macOS `._*` files, pictures that other packs localise but are still English (`IMG001`) or have changed format/size (`IMG002`) |
 | `lint-installer-lang.py --lang ukr` | `ukr.txt` keys/order/variables/URLs vs `eng.txt`, changelog layout, launcher block and locale switch, README anchors and images, `] (` broken links, links that exist only in the translation, installer wiring (every script Russian touches) |
 | `build-opl-lng.py --check` | `lang_Ukrainian.lng` out of date with `opl/Ukrainian.yml`, labels missing from RiptOPL v1.0.8, printf placeholders, indentation, font coverage |
 | `sync-readme-anchors.py README-UKR.md --check` | README sections without an English anchor |

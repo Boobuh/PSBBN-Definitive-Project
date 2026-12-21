@@ -115,6 +115,31 @@ class TranslatorTests(unittest.TestCase):
     def test_seed_overrides_cached_mt(self):
         self.assertEqual(TR.load_glossary()["Enter"], "Ввід")
 
+    def test_short_words_and_hash_marked_messages_are_translated(self):
+        # 'To', 'On', 'All' (under 4 letters) and '#Play' once stayed English.
+        f = self.bn / "script" / "utility" / "s.xml"
+        f.write_text(
+            HEAD
+            + "<TEXT id=\"to\" value='To' />\n<TEXT id=\"on\" value=\"On\" />\n"
+            + "<TEXT id=\"kb\" value='%d KB' />\n<TEXT id=\"p\" value='#Play' />\n"
+            + "<TEXT id=\"m\" value='#Cannot execute.' />\n<TEXT id=\"c\" value='#FFFFFF' />\n"
+            + TAIL,
+            encoding="utf-8",
+        )
+        glossary = TR.load_glossary()
+        glossary["Cannot execute."] = "Неможливо запустити."
+        self.assertNotIn("#Cannot execute.", TR.pending_strings(glossary))
+        TR.apply_translations(glossary)
+        out = f.read_text(encoding="utf-8")
+        for want in ("value='Кому'", 'value="Увімк."', "value='%d КБ'", "value='#Грати'",
+                     "value='#Неможливо запустити.'", "value='#FFFFFF'"):
+            self.assertIn(want, out)
+
+    def test_hash_body_is_what_mt_sees(self):
+        f = self.bn / "script" / "utility" / "h.xml"
+        f.write_text(HEAD + "<TEXT id=\"m\" value='#Unknown problem here' />\n" + TAIL, encoding="utf-8")
+        self.assertIn("Unknown problem here", TR.collect_strings())
+
 
 class AuditTests(unittest.TestCase):
     def audit(self, src, dst):
@@ -277,6 +302,29 @@ class LintTests(unittest.TestCase):
 
     def test_macos_junk(self):
         self.assertIn("FILE003", self.run_lint(self.GOOD, {"junk": True})[0])
+
+
+class KeptEnglishLintTests(unittest.TestCase):
+    def run_lint(self, ukr_value: str, eng_value: str = "To", rus_value: str = "Кому") -> set[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for lang, value in (("eng", eng_value), ("rus", rus_value), ("ukr", ukr_value)):
+                p = root / lang / "script" / "mailer" / "main.xml"
+                p.parent.mkdir(parents=True)
+                p.write_text(HEAD + f"<TEXT id=\"msgmailer_write_item_to\"\tvalue='{value}' />\n" + TAIL,
+                             encoding="utf-8")
+            report = LINT.Report()
+            LINT.lint_kept_english(root / "eng", root / "ukr", report)
+            return set(report.warnings)
+
+    def test_word_russian_localises_is_flagged(self):
+        self.assertIn("TR003", self.run_lint("To"))
+
+    def test_localised_word_passes(self):
+        self.assertEqual(self.run_lint("Кому"), set())
+
+    def test_deliberate_keep_passes(self):
+        self.assertEqual(self.run_lint("OK", "OK", "ОК"), set())
 
 
 if __name__ == "__main__":

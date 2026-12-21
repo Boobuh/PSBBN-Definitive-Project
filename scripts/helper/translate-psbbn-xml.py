@@ -147,6 +147,34 @@ SEED: dict[str, str] = {
     "Corrupt Data": "Пошкоджені дані",
     "No data.": "Немає даних.",
     "Full": "Повний екран",
+    # Short words are never machine-translated (under 4 letters), so every one the
+    # Russian pack localises is pinned here (music player, mailer, netconf, feega).
+    "On": "Увімк.",
+    "Off": "Вимк.",
+    "All": "Усі",
+    "Red": "Червоний",
+    "To": "Кому",
+    "To:": "Кому:",
+    "Cc:": "Копія:",
+    "Use": "Використовувати",
+    "Play": "Грати",
+    "Don&apos;t Play": "Не грати",
+    "Repeat": "Повтор",
+    "Shuffle": "Випадково",
+    "MEMORY CARD Slot 1": "Карта пам'яті, слот 1",
+    "MEMORY CARD Slot 2": "Карта пам'яті, слот 2",
+    "MEMORY CARD差込口1": "Карта пам'яті, слот 1",
+    "MEMORY CARD差込口2": "Карта пам'яті, слот 2",
+    # Size units, as Russian localises them and as ukr.txt writes them (ГБ, МБ).
+    "KB": "КБ",
+    "MB": "МБ",
+    "%d KB": "%d КБ",
+    "%d MB": "%d МБ",
+    "%d,%03d KB": "%d,%03d КБ",
+    "%d,%03d MB": "%d,%03d МБ",
+    "%MAILSIZE B": "%MAILSIZE Б",
+    "%MAILSIZE KB": "%MAILSIZE КБ",
+    "%d B": "%d Б",
 }
 
 PLACEHOLDER_RE = re.compile(
@@ -206,7 +234,14 @@ def is_acceptable_identity(src: str, dst: str) -> bool:
 
 def glossary_has_translation(glossary: dict[str, str], text: str) -> bool:
     # Presence means resolved (Ukrainian or intentional English keep).
-    return text in glossary
+    return text in glossary or (split_hash(text)[0] != "" and split_hash(text)[1] in glossary)
+
+
+def glossary_lookup(glossary: dict[str, str], text: str) -> str:
+    if text in glossary:
+        return glossary[text]
+    mark, body = split_hash(text)
+    return mark + glossary[body]
 
 
 def scrub_identity_poison(glossary: dict[str, str]) -> int:
@@ -225,9 +260,21 @@ def scrub_identity_poison(glossary: dict[str, str]) -> int:
     return removed
 
 
+def split_hash(text: str) -> tuple[str, str]:
+    """PSBBN marks some messages with a leading "#" ('#Cannot execute.'); the
+    Russian and German packs translate them and keep the mark. Returns
+    ("#", body) for those and ("", text) for everything else."""
+    if text.startswith("#") and len(text) > 1 and (text[1].isalpha() or text[1:2] == " "):
+        return "#", text[1:]
+    return "", text
+
+
 def should_translate(text: str, *, include_japanese: bool = False) -> bool:
     if not text or not text.strip():
         return False
+    mark, body = split_hash(text)
+    if mark:
+        return should_translate(body, include_japanese=include_japanese)
     if text.startswith("#"):
         return False
     stripped = text.strip()
@@ -539,7 +586,7 @@ def collect_strings(*, include_japanese: bool = False) -> set[str]:
         for m in ATTR_RE.finditer(content):
             value = m.group(2) if m.group(2) is not None else m.group(3)
             if should_translate(value, include_japanese=include_japanese):
-                found.add(value)
+                found.add(split_hash(value)[1])
         if polish_owned(path):
             continue
         for m in LINE_PATTERN.finditer(content):
@@ -574,7 +621,7 @@ def apply_translations(glossary: dict[str, str], *, include_japanese: bool = Fal
                 return match.group(0)
             # Escape for the delimiter: Ukrainian apostrophes (Ім'я) and bare
             # "&" used to break 25 files (CosmicScale review, #641).
-            return format_attr(prefix, glossary[value], '"' if dq else "'")
+            return format_attr(prefix, glossary_lookup(glossary, value), '"' if dq else "'")
 
         content = ATTR_RE.sub(attr_repl, content)
 
@@ -584,7 +631,7 @@ def apply_translations(glossary: dict[str, str], *, include_japanese: bool = Fal
                 return match.group(0)
             if not glossary_has_translation(glossary, value):
                 return match.group(0)
-            return open_tag + escape_text(glossary[value]) + close_tag
+            return open_tag + escape_text(glossary_lookup(glossary, value)) + close_tag
 
         if not polish_owned(path):
             content = LINE_PATTERN.sub(line_repl, content)
