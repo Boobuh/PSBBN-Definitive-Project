@@ -135,6 +135,14 @@ class TranslatorTests(unittest.TestCase):
                      "value='#Неможливо запустити.'", "value='#FFFFFF'"):
             self.assertIn(want, out)
 
+    def test_capitalised_labels_stay_capitalised(self):
+        # MT lowercased one-word labels ('Play' -> 'грати', 'Start' -> 'старт').
+        glossary = json.loads((HELPER / "ukrainian-psbbn-glossary.json").read_text(encoding="utf-8"))
+        bad = [k for k, v in glossary.items()
+               if k[:1].isupper() and len(k.split()) <= 2 and not k.rstrip().endswith((".", '"'))
+               and re.match(r"[а-яіїєґ]", v)]
+        self.assertEqual(bad, [])
+
     def test_hash_body_is_what_mt_sees(self):
         f = self.bn / "script" / "utility" / "h.xml"
         f.write_text(HEAD + "<TEXT id=\"m\" value='#Unknown problem here' />\n" + TAIL, encoding="utf-8")
